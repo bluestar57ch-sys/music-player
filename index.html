@@ -573,6 +573,29 @@
             background: var(--accent-color);
             border-color: var(--accent-color);
         }
+            /* === 強制修復畫面顯示與遮罩層級 === */
+    body {
+      opacity: 1 !important;
+      visibility: visible !important;
+      display: flex !important;
+      flex-direction: column !important;
+      min-height: 100vh !important;
+      overflow-y: auto !important;
+    }
+    .top-container, .main-content, .bottom-player {
+      display: flex !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      position: relative !important;
+      z-index: 10 !important;
+    }
+    .sub-overlay:not([style*="display: block"]),
+    .full-player-modal:not(.open),
+    .settings-drawer:not(.open),
+    .profile-dropdown:not(.open) {
+      display: none !important;
+    }
+
     </style>
 </head>
 <body>
