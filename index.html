@@ -72,7 +72,8 @@
         }
 
         body {
-            height: 100vh;
+            min-height: 100dvh;
+            height: 100dvh;
             background: var(--bg-gradient);
             background-image: var(--custom-bg-image), var(--bg-gradient);
             background-size: cover;
@@ -82,9 +83,10 @@
             flex-direction: column;
             justify-content: space-between;
             padding: 16px;
-            overflow: hidden;
+            overflow-x: hidden;
             transition: background 0.4s ease, color 0.4s ease;
         }
+
 
         .top-container {
             max-width: 820px;
@@ -1094,7 +1096,7 @@
             executeFadeOutAndStop(() => {
                 alert('睡眠時間到，已為您暫停並關閉應用程式。');
                 toggleFullPlayer(false);
-                document.body.style.opacity = '0';
+                document.body.style.opacity = '0.3';
             });
         }
 
@@ -1277,15 +1279,15 @@
                 if (fadeDuration > 0) fadeAudioIn();
                 if (sourceBadge) sourceBadge.textContent = '離線本地引擎';
             } else if (track.source === 'youtube') {
-                if (ytBox) ytBox.style.display = 'block';
                 if (ytReady && ytPlayer && ytPlayer.loadVideoById) {
                     ytPlayer.loadVideoById(track.ytId);
                     ytPlayer.setVolume(appVolume * 100);
-                } else {
-                    alert('YouTube 播放器正在載入中，請稍候再點一次！');
-                }
-                if (sourceBadge) sourceBadge.textContent = 'YouTube 串流引擎';
+            } else {
+                alert('YouTube 播放器正在載入中，請稍後再點一次！');
+                return;
             }
+
+
 
             isPlaying = true;
             updatePlayButtonUI(true);
@@ -1631,9 +1633,19 @@
         }
 
         // 初始化執行
-        renderTopRow2();
-        updateLoginUI();
-        renderPlaylist();
+        window.addEventListener('DOMContentLoaded', () => {
+          try {
+             renderTopRow2();
+             updateLoginUI();
+             renderPlaylist();
+          } catch (e) {
+             localStorage.clear();
+             renderTopRow2();
+             updateLoginUI();
+             renderPlaylist();
+            }
+          });
+
     </script>
 </body>
 </html>
