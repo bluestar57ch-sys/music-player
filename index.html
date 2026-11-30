@@ -827,7 +827,11 @@
         </div>
         <button class="capsule-pill" onclick="toggleSettings()">關閉設定</button>
     </div>
-
+<script>
+    window.onerror = function(msg, url, line) {
+  alert('錯誤在第 ' + line + ' 行：\n' + msg);
+};
+</script>
     <script>
         const i18n = {
             'zh-TW': { searchPlaceholder: '搜尋歌名、作者、歌詞或貼上 YT 網址...', localMusic: '📂 本地音樂', subscriptions: '訂閱頻道', playlist: '播放清單', recommended: '媒體庫與推薦', settingsTitle: '播放器設定', langLabel: '語言', bgStyleLabel: '主題與背景風格', bgPlayLabel: '背景播放 & 耳機線控', eqLabel: '等化器' },
@@ -1676,5 +1680,6 @@
           });
 
     </script>
+    
 </body>
 </html>
