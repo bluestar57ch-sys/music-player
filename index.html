@@ -824,11 +824,7 @@
         <button class="capsule-pill" onclick="toggleSettings()">關閉設定</button>
     </div>
   
-<script>
-  window.onerror = function(msg, url, line) {
-    alert('第 ' + line + ' 行錯誤：\n' + msg);
-  };
-</script>
+
 
 
     <script>
@@ -1314,11 +1310,12 @@
                 if (ytReady && ytPlayer && ytPlayer.loadVideoById) {
                     ytPlayer.loadVideoById(track.ytId);
                     ytPlayer.setVolume(appVolume * 100);
-            } else {
-                alert('YouTube 播放器正在載入中，請稍後再點一次！');
-                return;
-            }
-          
+                  } else {
+        alert('YouTube 播放器正在載入中，請稍後再點一次！');
+        return;
+      }
+    }
+
 
 
             isPlaying = true;
