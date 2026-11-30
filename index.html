@@ -627,18 +627,34 @@
                   inset 0 1px 2px rgba(255, 255, 255, 0.6) !important;
     }
 
-    /* === 3. 60fps 絲滑多彩氣氛燈模式 === */
-    body.ambient-flow {
-      background: linear-gradient(-45deg, #ff0055, #7700ff, #00d4ff, #00ff88, #ffaa00, #ff0055) !important;
-      background-size: 400% 400% !important;
-      animation: smoothRgbWave 12s ease infinite !important;
+       /* === 3. 60fps 獨立流光圖層（100% 不會卡單色） === */
+    body.ambient-flow::before {
+      content: '';
+      position: fixed;
+      inset: -50%;
+      width: 200%;
+      height: 200%;
+      background: conic-gradient(
+        from 0deg at 50% 50%,
+        #ff0055 0deg,
+        #7700ff 72deg,
+        #00d4ff 144deg,
+        #00ff88 216deg,
+        #ffaa00 288deg,
+        #ff0055 360deg
+      );
+      filter: blur(60px) brightness(0.75);
+      animation: spinRgbAura 10s linear infinite;
+      z-index: 0;
+      pointer-events: none;
     }
 
-    @keyframes smoothRgbWave {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
+    @keyframes spinRgbAura {
+      0% { transform: rotate(0deg) scale(1.1); }
+      50% { transform: rotate(180deg) scale(1.25); }
+      100% { transform: rotate(360deg) scale(1.1); }
     }
+
 
     /* === 4. 自訂背景圖片模式 === */
     body[style*="--custom-bg-image"] {
