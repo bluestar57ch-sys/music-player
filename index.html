@@ -573,6 +573,23 @@
             background: var(--accent-color);
             border-color: var(--accent-color);
         }
+    /* 1. 確保網頁高度正常撐開，背景留在最底層 */
+    body {
+      min-height: 100vh;
+    }
+
+    /* 2. 讓主畫面的按鈕與清單層級高於背景 */
+    .top-container, .main-content, .bottom-player {
+      position: relative;
+      z-index: 10;
+    }
+
+    /* 3. 未點開的全螢幕彈窗與選單先隱藏，不擋住主畫面 */
+    .sub-overlay:not(.open),
+    .full-player-modal:not(.open),
+    .profile-dropdown:not(.open) {
+      display: none !important;
+    }
 
 
     </style>
