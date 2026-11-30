@@ -827,11 +827,23 @@
         </div>
         <button class="capsule-pill" onclick="toggleSettings()">關閉設定</button>
     </div>
-<script>
-    window.onerror = function(msg, url, line) {
-  alert('錯誤在第 ' + line + ' 行：\n' + msg);
-};
-</script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const scripts = document.querySelectorAll('script');
+      const mainCode = scripts[scripts.length - 1].textContent;
+      const lines = mainCode.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const singleQuotes = (line.match(/'/g) || []).length - (line.match(/\\'/g) || []).length;
+        const backticks = (line.match(/`/g) || []).length;
+        if (singleQuotes % 2 !== 0 || backticks % 2 !== 0) {
+          alert('抓到了！疑似引號沒關好，在主 script 第 ' + (i + 1) + ' 行：\n' + line.trim());
+          break;
+        }
+      }
+    });
+  </script>
+
     <script>
         const i18n = {
             'zh-TW': { searchPlaceholder: '搜尋歌名、作者、歌詞或貼上 YT 網址...', localMusic: '📂 本地音樂', subscriptions: '訂閱頻道', playlist: '播放清單', recommended: '媒體庫與推薦', settingsTitle: '播放器設定', langLabel: '語言', bgStyleLabel: '主題與背景風格', bgPlayLabel: '背景播放 & 耳機線控', eqLabel: '等化器' },
@@ -1678,7 +1690,7 @@
              renderPlaylist();
             }
           });
-        ｝
+        
 
     </script>
 </body>
