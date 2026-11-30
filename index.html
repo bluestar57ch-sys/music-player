@@ -832,19 +832,20 @@
       const scripts = document.querySelectorAll('script');
       const mainCode = scripts[scripts.length - 1].textContent;
       const lines = mainCode.split('\n');
-      let brace = 0, paren = 0;
+      let stack = [];
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i].replace(/\/\/.*$/, '');
-        brace += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
-        paren += (line.match(/\(/g) || []).length - (line.match(/\)/g) || []).length;
-        if (brace < 0 || paren < 0) {
-          alert('多打了關閉括號！在主 script 第 ' + (i + 1) + ' 行：\n' + lines[i].trim());
-          return;
+        for (let ch of line) {
+          if (ch === '{') stack.push({ line: i + 1, text: lines[i].trim() });
+          else if (ch === '}') stack.pop();
         }
       }
-      alert('掃描完成！目前未關閉的大括號 { 數量 = ' + brace + '，小括號 ( 數量 = ' + paren);
+      if (stack.length > 0) {
+        alert('抓到了！唯一沒關的 { 在主 script 第 ' + stack[0].line + ' 行：\n' + stack[0].text);
+      }
     });
   </script>
+
 
 
     <script>
