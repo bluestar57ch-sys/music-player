@@ -103,7 +103,6 @@
             width: 100%;
         }
 
-        /* 第二排：可左右滑動的標籤列 */
         .top-row-2 {
             display: flex;
             align-items: center;
@@ -591,7 +590,7 @@
             </div>
         </div>
 
-        <!-- 第二排：可左右滑動的標籤列（依自訂順序動態渲染） -->
+        <!-- 第二排：可左右滑動的標籤列 -->
         <div class="top-row-2" id="topRow2Container"></div>
     </div>
 
@@ -691,7 +690,6 @@
             </select>
         </div>
 
-        <!-- 標籤順序自訂設定 -->
         <div class="setting-group">
             <label>🗂️ 第二排標籤順序自訂</label>
             <input type="text" id="tabOrderInput" placeholder="全部,音樂,影片,訂閱,播放清單,最愛,本地音樂" oninput="saveCustomTabOrder(this.value)">
@@ -743,12 +741,10 @@
                     <button class="capsule-pill" style="flex:1; padding:6px; font-size:12px; background:var(--accent-color); border-color:var(--accent-color);" id="timerStartBtn" onclick="toggleSleepTimer()">啟動計時器</button>
                     <button class="capsule-pill" style="flex:1; padding:6px; font-size:12px;" onclick="cancelSleepTimer()">取消</button>
                 </div>
-                <!-- 睡眠計時器下方即時顯示剩餘時間 -->
                 <p id="timerStatusDisplay" style="font-size: 11px; text-align: center; color: var(--accent-color); margin-top: 4px; font-weight: bold;">狀態：未啟用</p>
             </div>
         </div>
 
-        <!-- 獨立的淡入 / 淡出秒數設定選項區塊 -->
         <div class="setting-group">
             <label>⏱️ 淡入 / 淡出設定 (最多 5 秒)</label>
             <div style="display: flex; align-items: center; justify-content: space-between; font-size: 13px;">
@@ -823,10 +819,39 @@
         }
 
         // ==========================================
-        // 標籤定義與自訂順序管理
+        // 基礎變數與狀態宣告 (防呆與安全讀取)
         // ==========================================
+        let isLoggedIn = localStorage.getItem('liquid_is_logged_in') === 'true';
+
+        let hotTracks = [
+            { id: 'hot-1', title: '🔥 全球發燒熱門 Top 1 - Lofi Chill', artist: 'Global Hot (YouTube)', type: 'music', source: 'youtube', ytId: 'jfKfPfyJRdk', liked: false, saved: true, lyrics: '未登入狀態：推播全網熱門歌曲。' },
+            { id: 'hot-2', title: '🔥 流行發燒榜 - Cyberpunk Hits', artist: 'Trend Master (YouTube)', type: 'video', source: 'youtube', ytId: '4xDzrJKXOOY', liked: false, saved: false, lyrics: '熱門發燒電音。' }
+        ];
+
+        let ytRecommendedTracks = [
+            { id: 'rec-1', title: '✨ YouTube 個人專屬推薦 - 沉浸爵士', artist: 'Your Algorithm Pick', type: 'music', source: 'youtube', ytId: '5yx6BWlEVcY', liked: true, saved: true, lyrics: '已登入狀態：根據您的 YouTube 帳號喜好推薦。' },
+            { id: 'rec-2', title: '✨ YouTube 個人專屬推薦 - 專注 Code 專用', artist: 'Lofi Dev Beats', type: 'music', source: 'youtube', ytId: 'jfKfPfyJRdk', liked: false, saved: true, lyrics: '專為您量身打造的推薦清單。' }
+        ];
+
+        let tracks = hotTracks;
+        try {
+            const savedTracks = localStorage.getItem('liquid_tracks');
+            if (savedTracks) {
+                tracks = JSON.parse(savedTracks);
+            } else {
+                tracks = isLoggedIn ? ytRecommendedTracks : hotTracks;
+            }
+        } catch (e) {
+            tracks = hotTracks;
+        }
+
         const defaultTabOrder = ['全部', '音樂', '影片', '訂閱', '播放清單', '最愛', '本地'];
-        let currentTabOrder = JSON.parse(localStorage.getItem('liquid_tab_order')) || defaultTabOrder;
+        let currentTabOrder = defaultTabOrder;
+        try {
+            const savedTabOrder = localStorage.getItem('liquid_tab_order');
+            if (savedTabOrder) currentTabOrder = JSON.parse(savedTabOrder);
+        } catch (e) {}
+
         let activeTabName = '全部';
 
         const tabKeyMap = {
@@ -841,6 +866,7 @@
 
         function renderTopRow2() {
             const container = document.getElementById('topRow2Container');
+            if (!container) return;
             container.innerHTML = '';
             currentTabOrder.forEach(name => {
                 const info = tabKeyMap[name];
@@ -852,7 +878,8 @@
                 btn.onclick = () => handleTabClick(name, info);
                 container.appendChild(btn);
             });
-            document.getElementById('tabOrderInput').value = currentTabOrder.join(',');
+            const tabInput = document.getElementById('tabOrderInput');
+            if (tabInput) tabInput.value = currentTabOrder.join(',');
         }
 
         function handleTabClick(name, info) {
@@ -873,7 +900,8 @@
                     currentSubFilter = info.filter;
                 }
             }
-            renderPlaylist(document.getElementById('searchInput').value.trim().toLowerCase());
+            const searchInput = document.getElementById('searchInput');
+            renderPlaylist(searchInput ? searchInput.value.trim().toLowerCase() : '');
         }
 
         function saveCustomTabOrder(val) {
@@ -892,16 +920,14 @@
             alert('已恢復預設標籤順序！');
         }
 
-        // ==========================================
-        // 音訊與藍牙裝置監聽
-        // ==========================================
         async function checkAudioDevices(isDeviceChangeEvent = false) {
             if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
             try {
                 const devices = await navigator.mediaDevices.enumerateDevices();
                 const audioOutputs = devices.filter(d => d.kind === 'audiooutput');
+                const autoPauseEl = document.getElementById('autoPauseSelect');
                 if (isDeviceChangeEvent && audioOutputs.length < previousAudioOutputsCount) {
-                    if (document.getElementById('autoPauseSelect').value === 'on' && isPlaying) {
+                    if (autoPauseEl && autoPauseEl.value === 'on' && isPlaying) {
                         pausePlaybackOnly();
                     }
                 }
@@ -913,20 +939,6 @@
             navigator.mediaDevices.addEventListener('devicechange', () => checkAudioDevices(true));
             checkAudioDevices(false);
         }
-
-        let isLoggedIn = localStorage.getItem('liquid_is_logged_in') === 'true';
-
-        let hotTracks = [
-            { id: 'hot-1', title: '🔥 全球發燒熱門 Top 1 - Lofi Chill', artist: 'Global Hot (YouTube)', type: 'music', source: 'youtube', ytId: 'jfKfPfyJRdk', liked: false, saved: true, lyrics: '未登入狀態：推播全網熱門歌曲。' },
-            { id: 'hot-2', title: '🔥 流行發燒榜 - Cyberpunk Hits', artist: 'Trend Master (YouTube)', type: 'video', source: 'youtube', ytId: '4xDzrJKXOOY', liked: false, saved: false, lyrics: '熱門發燒電音。' }
-        ];
-
-        let ytRecommendedTracks = [
-            { id: 'rec-1', title: '✨ YouTube 個人專屬推薦 - 沉浸爵士', artist: 'Your Algorithm Pick', type: 'music', source: 'youtube', ytId: '5yx6BWlEVcY', liked: true, saved: true, lyrics: '已登入狀態：根據您的 YouTube 帳號喜好推薦。' },
-            { id: 'rec-2', title: '✨ YouTube 個人專屬推薦 - 專注 Code 專用', artist: 'Lofi Dev Beats', type: 'music', source: 'youtube', ytId: 'jfKfPfyJRdk', liked: false, saved: true, lyrics: '專為您量身打造的推薦清單。' }
-        ];
-
-        let tracks = JSON.parse(localStorage.getItem('liquid_tracks')) || (isLoggedIn ? ytRecommendedTracks : hotTracks);
 
         let currentMainFilter = 'all';
         let currentSubFilter = 'all';
@@ -950,7 +962,8 @@
         }
 
         function toggleProfileMenu() {
-            document.getElementById('profileDropdown').classList.toggle('open');
+            const dropdown = document.getElementById('profileDropdown');
+            if (dropdown) dropdown.classList.toggle('open');
         }
 
         function toggleLoginState() {
@@ -974,6 +987,7 @@
 
         function updateLoginUI() {
             const avatar = document.getElementById('avatarBtn');
+            if (!avatar) return;
             if (isLoggedIn) {
                 avatar.textContent = 'YT';
                 avatar.style.background = '#ff0000';
@@ -984,7 +998,8 @@
         }
 
         function triggerLocalFileSelect() {
-            document.getElementById('localFileInput').click();
+            const fileInput = document.getElementById('localFileInput');
+            if (fileInput) fileInput.click();
         }
 
         function validateTimerInput(input) {
@@ -1037,8 +1052,11 @@
                 }
             }
 
-            document.getElementById('timerStartBtn').textContent = '停止計時器';
-            document.getElementById('timerStartBtn').style.background = '#ff4757';
+            const startBtn = document.getElementById('timerStartBtn');
+            if (startBtn) {
+                startBtn.textContent = '停止計時器';
+                startBtn.style.background = '#ff4757';
+            }
 
             sleepTimerInterval = setInterval(() => {
                 if (sleepTimerMode === 'time') {
@@ -1046,13 +1064,15 @@
                     let h = Math.floor(remainingSleepSeconds / 3600);
                     let m = Math.floor((remainingSleepSeconds % 3600) / 60);
                     let s = remainingSleepSeconds % 60;
-                    document.getElementById('timerStatusDisplay').textContent = `剩餘倒數：${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+                    const statusDisp = document.getElementById('timerStatusDisplay');
+                    if (statusDisp) statusDisp.textContent = `剩餘倒數：${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
 
                     if (remainingSleepSeconds <= 0) {
                         triggerSleepAction();
                     }
                 } else if (sleepTimerMode === 'current_track') {
-                    document.getElementById('timerStatusDisplay').textContent = '剩餘狀態：等待當前歌曲播放完畢...';
+                    const statusDisp = document.getElementById('timerStatusDisplay');
+                    if (statusDisp) statusDisp.textContent = '剩餘狀態：等待當前歌曲播放完畢...';
                 }
             }, 1000);
         }
@@ -1060,9 +1080,13 @@
         function cancelSleepTimer() {
             clearInterval(sleepTimerInterval);
             sleepTimerInterval = null;
-            document.getElementById('timerStartBtn').textContent = '啟動計時器';
-            document.getElementById('timerStartBtn').style.background = 'var(--accent-color)';
-            document.getElementById('timerStatusDisplay').textContent = '狀態：未啟用';
+            const startBtn = document.getElementById('timerStartBtn');
+            if (startBtn) {
+                startBtn.textContent = '啟動計時器';
+                startBtn.style.background = 'var(--accent-color)';
+            }
+            const statusDisp = document.getElementById('timerStatusDisplay');
+            if (statusDisp) statusDisp.textContent = '狀態：未啟用';
         }
 
         function triggerSleepAction() {
@@ -1076,7 +1100,8 @@
 
         function updateFadeSeconds(val) {
             fadeDuration = parseFloat(val);
-            document.getElementById('fadeSecondsText').textContent = fadeDuration.toFixed(1) + ' 秒';
+            const fadeText = document.getElementById('fadeSecondsText');
+            if (fadeText) fadeText.textContent = fadeDuration.toFixed(1) + ' 秒';
         }
 
         function executeFadeOutAndStop(callback) {
@@ -1089,8 +1114,8 @@
             let fadeTimer = setInterval(() => {
                 currentStep++;
                 let newVol = Math.max(0, startVol - (stepVol * currentStep));
-                localMedia.volume = newVol;
-                if (ytReady && ytPlayer.setVolume) ytPlayer.setVolume(newVol * 100);
+                if (localMedia) localMedia.volume = newVol;
+                if (ytReady && ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(newVol * 100);
 
                 if (currentStep >= steps || newVol <= 0) {
                     clearInterval(fadeTimer);
@@ -1101,21 +1126,23 @@
         }
 
         function initWebAudio() {
-            if (audioCtx) return;
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            audioCtx = new AudioContext();
-            sourceNode = audioCtx.createMediaElementSource(localMedia);
-            bassFilter = audioCtx.createBiquadFilter();
-            bassFilter.type = 'lowshelf';
-            bassFilter.frequency.value = 200;
+            if (audioCtx || !localMedia) return;
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+                sourceNode = audioCtx.createMediaElementSource(localMedia);
+                bassFilter = audioCtx.createBiquadFilter();
+                bassFilter.type = 'lowshelf';
+                bassFilter.frequency.value = 200;
 
-            trebleFilter = audioCtx.createBiquadFilter();
-            trebleFilter.type = 'highshelf';
-            trebleFilter.frequency.value = 3000;
+                trebleFilter = audioCtx.createBiquadFilter();
+                trebleFilter.type = 'highshelf';
+                trebleFilter.frequency.value = 3000;
 
-            sourceNode.connect(bassFilter);
-            bassFilter.connect(trebleFilter);
-            trebleFilter.connect(audioCtx.destination);
+                sourceNode.connect(bassFilter);
+                bassFilter.connect(trebleFilter);
+                trebleFilter.connect(audioCtx.destination);
+            } catch (e) {}
         }
 
         function applyEqualizer(preset) {
@@ -1133,28 +1160,31 @@
         document.head.appendChild(tag);
 
         function onYouTubeIframeAPIReady() {
-            ytPlayer = new YT.Player('ytPlayer', {
-                height: '100%',
-                width: '100%',
-                playerVars: { 'playsinline': 1, 'controls': 0, 'rel': 0 },
-                events: {
-                    'onReady': () => { ytReady = true; ytPlayer.setVolume(appVolume * 100); },
-                    'onStateChange': (e) => {
-                        if (e.data === YT.PlayerState.ENDED) {
-                            if (sleepTimerMode === 'current_track' && sleepTimerInterval) {
-                                triggerSleepAction();
-                            } else {
-                                handleTrackEnd();
+            try {
+                ytPlayer = new YT.Player('ytPlayer', {
+                    height: '100%',
+                    width: '100%',
+                    playerVars: { 'playsinline': 1, 'controls': 0, 'rel': 0 },
+                    events: {
+                        'onReady': () => { ytReady = true; if (ytPlayer.setVolume) ytPlayer.setVolume(appVolume * 100); },
+                        'onStateChange': (e) => {
+                            if (e.data === YT.PlayerState.ENDED) {
+                                if (sleepTimerMode === 'current_track' && sleepTimerInterval) {
+                                    triggerSleepAction();
+                                } else {
+                                    handleTrackEnd();
+                                }
                             }
+                            if (e.data === YT.PlayerState.PLAYING) updatePlayButtonUI(true);
+                            if (e.data === YT.PlayerState.PAUSED) updatePlayButtonUI(false);
                         }
-                        if (e.data === YT.PlayerState.PLAYING) updatePlayButtonUI(true);
-                        if (e.data === YT.PlayerState.PAUSED) updatePlayButtonUI(false);
                     }
-                }
-            });
+                });
+            } catch (e) {}
         }
 
         function extractYouTubeId(input) {
+            if (!input) return null;
             const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
             const match = input.match(regExp);
             if (match && match[1]) return match[1];
@@ -1163,7 +1193,9 @@
         }
 
         function handleSearchOrYoutube(isEnterPress = false) {
-            const val = document.getElementById('searchInput').value.trim();
+            const searchInput = document.getElementById('searchInput');
+            if (!searchInput) return;
+            const val = searchInput.value.trim();
             const ytId = extractYouTubeId(val);
 
             if (ytId && isEnterPress) {
@@ -1180,7 +1212,7 @@
                 };
                 tracks.unshift(newTrack);
                 saveToLocalStorage();
-                document.getElementById('searchInput').value = '';
+                searchInput.value = '';
                 renderPlaylist();
                 playTrack(0);
                 return;
@@ -1213,42 +1245,46 @@
         }
 
         function playTrack(index) {
-            if (index < 0 || index >= tracks.length) return;
+            if (index < 0 || index >= tracks.length || !localMedia) return;
             currentIndex = index;
             const track = tracks[currentIndex];
 
             localMedia.pause();
-            if (ytReady && ytPlayer.stopVideo) ytPlayer.stopVideo();
+            if (ytReady && ytPlayer && ytPlayer.stopVideo) ytPlayer.stopVideo();
 
             const coverEl = document.getElementById('coverArtDisplay');
             const ytBox = document.getElementById('ytPlayerContainer');
+            const sourceBadge = document.getElementById('sourceBadge');
+
             localMedia.style.display = 'none';
-            ytBox.style.display = 'none';
-            coverEl.style.display = 'none';
+            if (ytBox) ytBox.style.display = 'none';
+            if (coverEl) coverEl.style.display = 'none';
 
             if (track.source === 'local') {
                 initWebAudio();
-                if (audioCtx.state === 'suspended') audioCtx.resume();
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
                 localMedia.src = track.url;
                 localMedia.volume = fadeDuration > 0 ? 0 : appVolume;
                 if (track.type === 'video') {
                     localMedia.style.display = 'block';
                 } else {
-                    coverEl.style.display = 'flex';
-                    coverEl.textContent = '🎵';
+                    if (coverEl) {
+                        coverEl.style.display = 'flex';
+                        coverEl.textContent = '🎵';
+                    }
                 }
                 localMedia.play();
                 if (fadeDuration > 0) fadeAudioIn();
-                document.getElementById('sourceBadge').textContent = '離線本地引擎';
+                if (sourceBadge) sourceBadge.textContent = '離線本地引擎';
             } else if (track.source === 'youtube') {
-                ytBox.style.display = 'block';
-                if (ytReady) {
+                if (ytBox) ytBox.style.display = 'block';
+                if (ytReady && ytPlayer && ytPlayer.loadVideoById) {
                     ytPlayer.loadVideoById(track.ytId);
                     ytPlayer.setVolume(appVolume * 100);
                 } else {
                     alert('YouTube 播放器正在載入中，請稍候再點一次！');
                 }
-                document.getElementById('sourceBadge').textContent = 'YouTube 串流引擎';
+                if (sourceBadge) sourceBadge.textContent = 'YouTube 串流引擎';
             }
 
             isPlaying = true;
@@ -1266,22 +1302,22 @@
             let timer = setInterval(() => {
                 vol += step;
                 if (vol >= appVolume) {
-                    localMedia.volume = appVolume;
+                    if (localMedia) localMedia.volume = appVolume;
                     clearInterval(timer);
                 } else {
-                    localMedia.volume = vol;
+                    if (localMedia) localMedia.volume = vol;
                 }
             }, intervalTime);
         }
 
         function pausePlaybackOnly() {
-            if (currentIndex === -1) return;
+            if (currentIndex === -1 || !localMedia) return;
             const track = tracks[currentIndex];
             if (!track) return;
 
             if (track.source === 'local') {
                 localMedia.pause();
-            } else if (track.source === 'youtube' && ytReady) {
+            } else if (track.source === 'youtube' && ytReady && ytPlayer) {
                 ytPlayer.pauseVideo();
             }
             updatePlayButtonUI(false);
@@ -1293,12 +1329,12 @@
                 return;
             }
             const track = tracks[currentIndex];
-            if (!track) return;
+            if (!track || !localMedia) return;
 
             if (track.source === 'local') {
                 if (localMedia.paused) { localMedia.play(); updatePlayButtonUI(true); }
                 else { localMedia.pause(); updatePlayButtonUI(false); }
-            } else if (track.source === 'youtube' && ytReady) {
+            } else if (track.source === 'youtube' && ytReady && ytPlayer) {
                 const state = ytPlayer.getPlayerState();
                 if (state === YT.PlayerState.PLAYING) { ytPlayer.pauseVideo(); updatePlayButtonUI(false); }
                 else { ytPlayer.playVideo(); updatePlayButtonUI(true); }
@@ -1328,51 +1364,59 @@
             else updatePlayButtonUI(false);
         }
 
-        localMedia.addEventListener('ended', () => {
-            if (sleepTimerMode === 'current_track' && sleepTimerInterval) {
-                triggerSleepAction();
-            } else {
-                handleTrackEnd();
-            }
-        });
+        if (localMedia) {
+            localMedia.addEventListener('ended', () => {
+                if (sleepTimerMode === 'current_track' && sleepTimerInterval) {
+                    triggerSleepAction();
+                } else {
+                    handleTrackEnd();
+                }
+            });
+        }
 
         function setAppVolume(val) {
             appVolume = val / 100;
-            document.getElementById('volValueText').textContent = val + '%';
-            localMedia.volume = appVolume;
-            if (ytReady && ytPlayer.setVolume) ytPlayer.setVolume(val);
+            const volText = document.getElementById('volValueText');
+            if (volText) volText.textContent = val + '%';
+            if (localMedia) localMedia.volume = appVolume;
+            if (ytReady && ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(val);
         }
 
         setInterval(() => {
-            if (currentIndex === -1) return;
+            if (currentIndex === -1 || !localMedia) return;
             const track = tracks[currentIndex];
             let cur = 0, dur = 0;
 
             if (track.source === 'local' && !isNaN(localMedia.duration)) {
                 cur = localMedia.currentTime;
                 dur = localMedia.duration;
-            } else if (track.source === 'youtube' && ytReady && ytPlayer.getDuration) {
+            } else if (track.source === 'youtube' && ytReady && ytPlayer && ytPlayer.getDuration) {
                 cur = ytPlayer.getCurrentTime() || 0;
                 dur = ytPlayer.getDuration() || 0;
             }
 
             if (dur > 0) {
                 const pct = (cur / dur) * 100;
-                document.getElementById('progressBar').style.width = pct + '%';
-                document.getElementById('currentTimeText').textContent = formatTime(cur);
-                document.getElementById('durationTimeText').textContent = formatTime(dur);
+                const bar = document.getElementById('progressBar');
+                const curText = document.getElementById('currentTimeText');
+                const durText = document.getElementById('durationTimeText');
+                if (bar) bar.style.width = pct + '%';
+                if (curText) curText.textContent = formatTime(cur);
+                if (durText) durText.textContent = formatTime(dur);
             }
         }, 500);
 
         function seekTrack(e) {
             if (currentIndex === -1) return;
-            const rect = document.getElementById('progressBarContainer').getBoundingClientRect();
+            const container = document.getElementById('progressBarContainer');
+            if (!container) return;
+            const rect = container.getBoundingClientRect();
             const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
             const track = tracks[currentIndex];
 
-            if (track.source === 'local' && localMedia.duration) {
+            if (track.source === 'local' && localMedia && localMedia.duration) {
                 localMedia.currentTime = ratio * localMedia.duration;
-            } else if (track.source === 'youtube' && ytReady && ytPlayer.getDuration) {
+            } else if (track.source === 'youtube' && ytReady && ytPlayer && ytPlayer.getDuration) {
                 ytPlayer.seekTo(ratio * ytPlayer.getDuration(), true);
             }
         }
@@ -1385,6 +1429,7 @@
 
         function renderPlaylist(keyword = '') {
             const container = document.getElementById('playlistContainer');
+            if (!container) return;
             container.innerHTML = '';
             
             const filtered = tracks.map((t, idx) => ({ ...t, origIdx: idx })).filter(t => {
@@ -1404,7 +1449,8 @@
                 return matchMain && matchSub && matchKey;
             });
 
-            document.getElementById('trackCountBadge').textContent = `${filtered.length} 首項目`;
+            const badge = document.getElementById('trackCountBadge');
+            if (badge) badge.textContent = `${filtered.length} 首項目`;
 
             filtered.forEach(item => {
                 const div = document.createElement('div');
@@ -1424,20 +1470,30 @@
         }
 
         function updateTrackUI(track) {
-            document.getElementById('miniTitle').textContent = track.title;
-            document.getElementById('miniArtist').textContent = track.artist;
-            document.getElementById('miniThumb').textContent = track.type === 'video' ? '🎬' : '🎵';
-            document.getElementById('fpTitle').textContent = track.title;
-            document.getElementById('fpArtist').textContent = track.artist;
+            const mTitle = document.getElementById('miniTitle');
+            const mArtist = document.getElementById('miniArtist');
+            const mThumb = document.getElementById('miniThumb');
+            const fpTitle = document.getElementById('fpTitle');
+            const fpArtist = document.getElementById('fpArtist');
             const likeBtn = document.getElementById('likeBtn');
-            likeBtn.textContent = track.liked ? '❤️' : '🤍';
-            likeBtn.classList.toggle('liked', track.liked);
+
+            if (mTitle) mTitle.textContent = track.title;
+            if (mArtist) mArtist.textContent = track.artist;
+            if (mThumb) mThumb.textContent = track.type === 'video' ? '🎬' : '🎵';
+            if (fpTitle) fpTitle.textContent = track.title;
+            if (fpArtist) fpArtist.textContent = track.artist;
+            if (likeBtn) {
+                likeBtn.textContent = track.liked ? '❤️' : '🤍';
+                likeBtn.classList.toggle('liked', track.liked);
+            }
         }
 
         function updatePlayButtonUI(playing) {
             isPlaying = playing;
-            document.getElementById('miniPlayBtn').textContent = playing ? '⏸' : '▶';
-            document.getElementById('fpPlayBtn').textContent = playing ? '⏸' : '▶';
+            const mPlay = document.getElementById('miniPlayBtn');
+            const fPlay = document.getElementById('fpPlayBtn');
+            if (mPlay) mPlay.textContent = playing ? '⏸' : '▶';
+            if (fPlay) fPlay.textContent = playing ? '⏸' : '▶';
             if ('mediaSession' in navigator) {
                 navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
             }
@@ -1460,43 +1516,57 @@
 
         function toggleShuffle() {
             isShuffle = !isShuffle;
-            document.getElementById('shuffleBtn').classList.toggle('active-state', isShuffle);
+            const shuffleBtn = document.getElementById('shuffleBtn');
+            if (shuffleBtn) shuffleBtn.classList.toggle('active-state', isShuffle);
         }
 
         function toggleRepeat() {
             repeatMode = (repeatMode + 1) % 3;
             const btn = document.getElementById('repeatBtn');
-            btn.textContent = repeatMode === 2 ? '🔂' : '🔁';
-            btn.classList.toggle('active-state', repeatMode > 0);
+            if (btn) {
+                btn.textContent = repeatMode === 2 ? '🔂' : '🔁';
+                btn.classList.toggle('active-state', repeatMode > 0);
+            }
         }
 
         function showOverlay(type) {
             const overlay = document.getElementById('subOverlay');
             const title = document.getElementById('overlayTitle');
             const body = document.getElementById('overlayBody');
+            if (!overlay) return;
             overlay.style.display = 'block';
 
             if (type === 'lyrics') {
-                title.textContent = '📜 歌詞與曲目資訊';
-                body.innerText = currentIndex !== -1 ? tracks[currentIndex].lyrics : '尚未播放任何歌曲。';
+                if (title) title.textContent = '📜 歌詞與曲目資訊';
+                if (body) body.innerText = currentIndex !== -1 ? tracks[currentIndex].lyrics : '尚未播放任何歌曲。';
             } else if (type === 'queue') {
-                title.textContent = '📑 合輯 / 接下來播放';
-                body.innerHTML = tracks.map((t, i) => `<div style="padding:8px; border-bottom:1px solid rgba(255,255,255,0.1); cursor:pointer;" onclick="playTrack(${i}); closeOverlay();">${i === currentIndex ? '▶ ' : ''}${t.title}</div>`).join('');
+                if (title) title.textContent = '📑 合輯 / 接下來播放';
+                if (body) body.innerHTML = tracks.map((t, i) => `<div style="padding:8px; border-bottom:1px solid rgba(255,255,255,0.1); cursor:pointer;" onclick="playTrack(${i}); closeOverlay();">${i === currentIndex ? '▶ ' : ''}${t.title}</div>`).join('');
             } else if (type === 'subs') {
-                title.textContent = '🔔 訂閱頻道與來源';
-                body.innerHTML = '<p>• Lofi Girl Official</p><p>• Chillhop Music</p><p>• 本機離線資料夾</p><p style="margin-top:10px; opacity:0.7; font-size:12px;">提示：可在設定中自訂第二排標籤順序！</p>';
+                if (title) title.textContent = '🔔 訂閱頻道與來源';
+                if (body) body.innerHTML = '<p>• Lofi Girl Official</p><p>• Chillhop Music</p><p>• 本機離線資料夾</p><p style="margin-top:10px; opacity:0.7; font-size:12px;">提示：可在設定中自訂第二排標籤順序！</p>';
             } else if (type === 'notifications') {
-                title.textContent = '🔔 通知中心';
-                body.innerHTML = '<p>• 您的訂閱頻道上傳了 1 首新曲目。</p><p>• 系統更新：第二排標籤支援自訂順序，睡眠計時器已帶有即時倒數！</p>';
+                if (title) title.textContent = '🔔 通知中心';
+                if (body) body.innerHTML = '<p>• 您的訂閱頻道上傳了 1 首新曲目。</p><p>• 系統更新：第二排標籤支援自訂順序，睡眠計時器已帶有即時倒數！</p>';
             }
         }
 
-        function closeOverlay() { document.getElementById('subOverlay').style.display = 'none'; }
-        function toggleSettings() { document.getElementById('settingsDrawer').classList.toggle('open'); }
-        function toggleFullPlayer(open) { document.getElementById('fullPlayerModal').classList.toggle('open', open); }
+        function closeOverlay() { 
+            const overlay = document.getElementById('subOverlay');
+            if (overlay) overlay.style.display = 'none'; 
+        }
+        function toggleSettings() { 
+            const drawer = document.getElementById('settingsDrawer');
+            if (drawer) drawer.classList.toggle('open'); 
+        }
+        function toggleFullPlayer(open) { 
+            const modal = document.getElementById('fullPlayerModal');
+            if (modal) modal.classList.toggle('open', open); 
+        }
 
         function setupMediaSession(track) {
-            if ('mediaSession' in navigator && document.getElementById('bgPlaySelect').value === 'on') {
+            const bgPlay = document.getElementById('bgPlaySelect');
+            if ('mediaSession' in navigator && bgPlay && bgPlay.value === 'on') {
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: track.title,
                     artist: track.artist,
@@ -1513,7 +1583,8 @@
         function changeTheme(theme) {
             const body = document.body;
             body.className = '';
-            document.getElementById('customImgGroup').style.display = 'none';
+            const customImgGroup = document.getElementById('customImgGroup');
+            if (customImgGroup) customImgGroup.style.display = 'none';
 
             if (theme !== 'custom-img') {
                 document.documentElement.style.setProperty('--custom-bg-image', 'none');
@@ -1528,7 +1599,7 @@
             } else if (theme === 'ambient') {
                 body.classList.add('ambient-flow');
             } else if (theme === 'custom-img') {
-                document.getElementById('customImgGroup').style.display = 'flex';
+                if (customImgGroup) customImgGroup.style.display = 'flex';
             }
         }
 
@@ -1550,14 +1621,16 @@
 
         function resetDefaults() {
             changeTheme('default');
-            document.getElementById('themeSelect').value = 'default';
+            const themeSel = document.getElementById('themeSelect');
+            if (themeSel) themeSel.value = 'default';
             updateFadeSeconds(2.5);
-            document.getElementById('fadeSlider').value = 2.5;
+            const fadeSlider = document.getElementById('fadeSlider');
+            if (fadeSlider) fadeSlider.value = 2.5;
             resetTabOrderDefault();
             alert('已重置為預設值');
         }
 
-        // 初始化
+        // 初始化執行
         renderTopRow2();
         updateLoginUI();
         renderPlaylist();
