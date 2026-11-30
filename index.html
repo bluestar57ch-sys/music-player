@@ -71,7 +71,7 @@
             -webkit-tap-highlight-color: transparent;
         }
 
-            html, body {
+    html, body {
       width: 100%;
       height: 100%;
       margin: 0;
@@ -79,18 +79,27 @@
     }
     body {
       min-height: 100vh;
-      background: var(--bg-gradient);
-      background-image: var(--custom-bg-image), var(--bg-gradient);
-      background-size: cover;
-      background-position: center;
+      background: radial-gradient(circle at 15% 20%, rgba(124, 58, 237, 0.55), transparent 45%),
+                  radial-gradient(circle at 85% 30%, rgba(236, 72, 153, 0.50), transparent 45%),
+                  radial-gradient(circle at 50% 85%, rgba(6, 182, 212, 0.55), transparent 50%),
+                  #090d16;
+      background-size: 140% 140%;
+      animation: liquidAmbientFlow 14s ease-in-out infinite alternate;
       color: var(--text-color);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       padding: 16px;
       box-sizing: border-box;
-      transition: background 0.4s ease, color 0.4s ease;
+      overflow-x: hidden;
     }
+
+    @keyframes liquidAmbientFlow {
+      0% { background-position: 0% 0%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 20% 100%; }
+    }
+
 
 
 
@@ -573,22 +582,73 @@
             background: var(--accent-color);
             border-color: var(--accent-color);
         }
-    /* 1. 確保網頁高度正常撐開，背景留在最底層 */
-    body {
-      min-height: 100vh;
-    }
-
-    /* 2. 讓主畫面的按鈕與清單層級高於背景 */
+      /* === 1. 確保主畫面層級正確 === */
     .top-container, .main-content, .bottom-player {
       position: relative;
       z-index: 10;
     }
-
-    /* 3. 未點開的全螢幕彈窗與選單先隱藏，不擋住主畫面 */
     .sub-overlay:not(.open),
     .full-player-modal:not(.open),
     .profile-dropdown:not(.open) {
       display: none !important;
+    }
+
+    /* === 2. 真正的 Liquid Glass 高透光液態玻璃質感 === */
+    .glass-btn,
+    .search-capsule,
+    .capsule-pill,
+    .main-content,
+    .bottom-player,
+    .settings-drawer,
+    .track-item {
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.14) 0%,
+        rgba(255, 255, 255, 0.04) 100%
+      ) !important;
+      backdrop-filter: blur(28px) saturate(180%) !important;
+      -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.22) !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.42) !important;
+      border-left: 1px solid rgba(255, 255, 255, 0.32) !important;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28),
+                  inset 0 1px 1px rgba(255, 255, 255, 0.35) !important;
+    }
+
+    .capsule-pill.active,
+    .track-item.active {
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.28) 0%,
+        rgba(255, 255, 255, 0.10) 100%
+      ) !important;
+      border: 1px solid rgba(255, 255, 255, 0.55) !important;
+      box-shadow: 0 4px 20px rgba(255, 255, 255, 0.18),
+                  inset 0 1px 2px rgba(255, 255, 255, 0.6) !important;
+    }
+
+    /* === 3. 60fps 絲滑多彩氣氛燈模式 === */
+    body.ambient-flow {
+      background: linear-gradient(-45deg, #ff0055, #7700ff, #00d4ff, #00ff88, #ffaa00, #ff0055) !important;
+      background-size: 400% 400% !important;
+      animation: smoothRgbWave 12s ease infinite !important;
+    }
+
+    @keyframes smoothRgbWave {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* === 4. 自訂背景圖片模式 === */
+    body[style*="--custom-bg-image"] {
+      background-color: #090d16 !important;
+      background-image: var(--custom-bg-image) !important;
+      background-size: cover !important;
+      background-position: center center !important;
+      background-repeat: no-repeat !important;
+      background-attachment: fixed !important;
+      animation: none !important;
     }
 
 
