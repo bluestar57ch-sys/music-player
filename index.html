@@ -827,19 +827,25 @@
         </div>
         <button class="capsule-pill" onclick="toggleSettings()">關閉設定</button>
     </div>
-  <script>
+    <script>
     window.addEventListener('DOMContentLoaded', () => {
       const scripts = document.querySelectorAll('script');
       const mainCode = scripts[scripts.length - 1].textContent;
       const lines = mainCode.split('\n');
+      let backtickCount = 0;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        const singleQuotes = (line.match(/'/g) || []).length - (line.match(/\\'/g) || []).length;
-        const backticks = (line.match(/`/g) || []).length;
-        if (singleQuotes % 2 !== 0 || backticks % 2 !== 0) {
-          alert('抓到了！疑似引號沒關好，在主 script 第 ' + (i + 1) + ' 行：\n' + line.trim());
-          break;
+        backtickCount += (line.match(/`/g) || []).length;
+        if (backtickCount % 2 === 0) {
+          const singleQuotes = (line.match(/'/g) || []).length - (line.match(/\\'/g) || []).length;
+          if (singleQuotes % 2 !== 0) {
+            alert('抓到單引號沒關！在主 script 第 ' + (i + 1) + ' 行：\n' + line.trim());
+            return;
+          }
         }
+      }
+      if (backtickCount % 2 !== 0) {
+        alert('抓到反引號 ` 總數為單數，有一個反引號沒關！');
       }
     });
   </script>
