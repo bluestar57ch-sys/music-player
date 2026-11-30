@@ -832,23 +832,20 @@
       const scripts = document.querySelectorAll('script');
       const mainCode = scripts[scripts.length - 1].textContent;
       const lines = mainCode.split('\n');
-      let backtickCount = 0;
+      let brace = 0, paren = 0;
       for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        backtickCount += (line.match(/`/g) || []).length;
-        if (backtickCount % 2 === 0) {
-          const singleQuotes = (line.match(/'/g) || []).length - (line.match(/\\'/g) || []).length;
-          if (singleQuotes % 2 !== 0) {
-            alert('抓到單引號沒關！在主 script 第 ' + (i + 1) + ' 行：\n' + line.trim());
-            return;
-          }
+        const line = lines[i].replace(/\/\/.*$/, '');
+        brace += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+        paren += (line.match(/\(/g) || []).length - (line.match(/\)/g) || []).length;
+        if (brace < 0 || paren < 0) {
+          alert('多打了關閉括號！在主 script 第 ' + (i + 1) + ' 行：\n' + lines[i].trim());
+          return;
         }
       }
-      if (backtickCount % 2 !== 0) {
-        alert('抓到反引號 ` 總數為單數，有一個反引號沒關！');
-      }
+      alert('掃描完成！目前未關閉的大括號 { 數量 = ' + brace + '，小括號 ( 數量 = ' + paren);
     });
   </script>
+
 
     <script>
         const i18n = {
