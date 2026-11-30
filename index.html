@@ -573,28 +573,7 @@
             background: var(--accent-color);
             border-color: var(--accent-color);
         }
-            /* === 強制修復畫面顯示與遮罩層級 === */
-    body {
-      opacity: 1 !important;
-      visibility: visible !important;
-      display: flex !important;
-      flex-direction: column !important;
-      min-height: 100vh !important;
-      overflow-y: auto !important;
-    }
-    .top-container, .main-content, .bottom-player {
-      display: flex !important;
-      opacity: 1 !important;
-      visibility: visible !important;
-      position: relative !important;
-      z-index: 10 !important;
-    }
-    .sub-overlay:not([style*="display: block"]),
-    .full-player-modal:not(.open),
-    .settings-drawer:not(.open),
-    .profile-dropdown:not(.open) {
-      display: none !important;
-    }
+
 
     </style>
 </head>
@@ -827,25 +806,7 @@
         </div>
         <button class="capsule-pill" onclick="toggleSettings()">關閉設定</button>
     </div>
-    <script>
-    window.addEventListener('DOMContentLoaded', () => {
-      const scripts = document.querySelectorAll('script');
-      const mainCode = scripts[scripts.length - 1].textContent;
-      const lines = mainCode.split('\n');
-      let stack = [];
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].replace(/\/\/.*$/, '');
-        for (let ch of line) {
-          if (ch === '{') stack.push({ line: i + 1, text: lines[i].trim() });
-          else if (ch === '}') stack.pop();
-        }
-      }
-      if (stack.length > 0) {
-        alert('抓到了！唯一沒關的 { 在主 script 第 ' + stack[0].line + ' 行：\n' + stack[0].text);
-      }
-    });
-  </script>
-
+  
 
 
     <script>
@@ -1335,7 +1296,7 @@
                 alert('YouTube 播放器正在載入中，請稍後再點一次！');
                 return;
             }
-
+          ｝
 
 
             isPlaying = true;
