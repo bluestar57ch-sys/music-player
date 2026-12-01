@@ -2911,66 +2911,79 @@
       } catch (e) {}
     }
 
-    async function maintainPlaylistCleanAndLabeled() {
+        // === 精準版：建立「影片ID -> 真實歌名」對照表 + 僅對已儲存歌單去重與加移除鈕 ===
+    var vidToMetaMap = {};
+
+    // 每次搜尋結果或合輯渲染時，自動把所有歌曲的真實歌名與歌手存進對照表
+    const hookRenderForMeta = window.renderOnlineSearchResults;
+    window.renderOnlineSearchResults = function(items, keyword) {
+      if (Array.isArray(items)) {
+        items.forEach(function(it) {
+          if (it && it.videoId && it.title) {
+            vidToMetaMap[it.videoId] = {
+              title: it.title,
+              artist: it.artist || 'YouTube 音樂'
+            };
+          }
+        });
+      }
+      if (typeof hookRenderForMeta === 'function') {
+        hookRenderForMeta(items, keyword);
+      }
+    };
+
+    function maintainPlaylistCleanAndLabeled() {
       const container = document.getElementById('playlistContainer');
       if (!container) return;
 
+      // 把當前正在播放的歌也寫進對照表
+      if (currentSongMeta && currentSongMeta.videoId && currentSongMeta.title) {
+        vidToMetaMap[currentSongMeta.videoId] = {
+          title: currentSongMeta.title,
+          artist: currentSongMeta.artist || 'YouTube 音樂'
+        };
+      }
+
       const rows = Array.from(container.children);
-      const seenKeys = {};
+      const seenSavedKeys = {};
 
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
-        const text = row.innerText || '';
-        const html = row.innerHTML || '';
 
-        // 抓出 YouTube 11碼 ID
-        const match = text.match(/YouTube 串流資源 \(([a-zA-Z0-9_-]{11})\)/) || html.match(/([a-zA-Z0-9_-]{11})/);
+        // 跳過「搜尋結果」與「智慧合輯推薦」卡片（有「播放」按鈕的列絕對不去重隱藏）
+        if (row.querySelector('.play-now-btn')) continue;
+
+        const text = row.innerText || '';
+        const match = text.match(/YouTube 串流資源 \(([a-zA-Z0-9_-]{11})\)/);
         const vid = (match && match.length > 1) ? match.pop() : '';
 
-        // 如果有 YouTube ID，用 oEmbed 抓真實歌名與作者
-        if (vid && text.indexOf('YouTube 串流資源') !== -1) {
-          if (!resolvedYtCache[vid]) {
-            try {
-              const oembedUrl = ['https://', 'noembed', '.com/embed?url=https://youtube.com', vid].join('');
-
-              const res = await fetch(oembedUrl);
-              if (res.ok) {
-                const info = await res.json();
-                resolvedYtCache[vid] = {
-                  title: info.title || ('YouTube 歌曲 (' + vid + ')'),
-                  author: info.author_name || 'YouTube 音樂'
-                };
-              }
-            } catch (e) {}
-          }
-
-          if (resolvedYtCache[vid]) {
-            const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null, false);
-            let node;
-            while ((node = walker.nextNode())) {
-              if (node.nodeValue.indexOf('YouTube 串流資源 (' + vid + ')') !== -1) {
-                node.nodeValue = resolvedYtCache[vid].title;
-              } else if (node.nodeValue.trim() === 'YouTube 線上資源') {
-                node.nodeValue = resolvedYtCache[vid].author;
-              }
+        // 1. 若對照表有這支影片的真實歌名，直接替換掉「YouTube 串流資源 (ID)」
+        if (vid && vidToMetaMap[vid]) {
+          const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null, false);
+          let node;
+          while ((node = walker.nextNode())) {
+            if (node.nodeValue.indexOf('YouTube 串流資源 (' + vid + ')') !== -1) {
+              node.nodeValue = vidToMetaMap[vid].title;
+            } else if (node.nodeValue.trim() === 'YouTube 線上資源') {
+              node.nodeValue = vidToMetaMap[vid].artist;
             }
           }
         }
 
-        // 產生唯一識別碼，自動隱藏重複出現的第 2 筆以上項目
+        // 2. 僅對已儲存的本地/線上清單項目進行去重（絕不誤刪搜尋列表）
         const titleEl = row.querySelector('div div') || row;
         const cleanTitle = (titleEl.innerText || '').split('\n').shift().trim();
-        const dedupKey = vid ? ('yt_' + vid) : ('title_' + cleanTitle);
+        const dedupKey = vid ? ('yt_' + vid) : ('saved_' + cleanTitle);
 
-        if (cleanTitle && cleanTitle !== '播放' && dedupKey.length > 6) {
-          if (seenKeys[dedupKey]) {
+        if (cleanTitle && dedupKey.length > 7) {
+          if (seenSavedKeys[dedupKey]) {
             row.remove();
             continue;
           }
-          seenKeys[dedupKey] = true;
+          seenSavedKeys[dedupKey] = true;
         }
 
-        // 為每一列加上「移除（✕）」玻璃小按鈕（不重複添加）
+        // 3. 為已儲存的每首歌加上「移除（✕）」小按鈕
         if (!row.querySelector('.row-del-btn') && row.querySelector('button') === null) {
           const delBtn = document.createElement('button');
           delBtn.className = 'row-del-btn';
@@ -2987,7 +3000,8 @@
       }
     }
 
-    setInterval(maintainPlaylistCleanAndLabeled, 1200);
+    setInterval(maintainPlaylistCleanAndLabeled, 1000);
+
 
 
     </script>
