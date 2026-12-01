@@ -2374,25 +2374,48 @@
         } catch (e) {}
       }
 
-      // 2. 高穩定官方直連引擎（iTunes / Apple Music 全球曲庫，免 Key、100% 永不離線）
+       // 2. JSONP 零跨域封鎖直連引擎（100% 繞過 GitHub Pages CORS 限制）
       try {
-        const res = await fetch(`https://apple.com{encodeURIComponent(keyword)}&media=music&entity=song&limit=20&country=TW`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.results && data.results.length > 0) {
-            const mapped = data.results.map(item => ({
-              type: 'itunes',
-              previewUrl: item.previewUrl,
-              title: item.trackName || '未知曲目',
-              artist: item.artistName || '未知歌手',
-              album: item.collectionName || '',
-              thumb: (item.artworkUrl100 || '').replace('100x100bb', '300x300bb')
-            }));
-            renderOnlineSearchResults(mapped, keyword);
-            return;
-          }
+        const data = await new Promise((resolve, reject) => {
+          const cbName = 'itunesCb_' + Date.now();
+          const script = document.createElement('script');
+          const timer = setTimeout(() => {
+            delete window[cbName];
+            script.remove();
+            reject(new Error('timeout'));
+          }, 6000);
+
+          window[cbName] = (resData) => {
+            clearTimeout(timer);
+            delete window[cbName];
+            script.remove();
+            resolve(resData);
+          };
+
+          script.src = `https://apple.com{encodeURIComponent(keyword)}&media=music&entity=song&limit=20&country=TW&callback=${cbName}`;
+          script.onerror = () => {
+            clearTimeout(timer);
+            delete window[cbName];
+            script.remove();
+            reject(new Error('script error'));
+          };
+          document.body.appendChild(script);
+        });
+
+        if (data && data.results && data.results.length > 0) {
+          const mapped = data.results.map(item => ({
+            type: 'itunes',
+            previewUrl: item.previewUrl,
+            title: item.trackName || '未知曲目',
+            artist: item.artistName || '未知歌手',
+            album: item.collectionName || '',
+            thumb: (item.artworkUrl100 || '').replace('100x100bb', '300x300bb')
+          }));
+          renderOnlineSearchResults(mapped, keyword);
+          return;
         }
       } catch (e) {}
+
 
       if (container) {
         container.innerHTML = `<div style="text-align:center; padding:24px; opacity:0.85;">找不到「${keyword}」的相關曲目，請換個關鍵字試試！</div>`;
