@@ -593,39 +593,58 @@
       display: none !important;
     }
 
-    /* === 2. 真正的 Liquid Glass 高透光液態玻璃質感 === */
+       /* === 2. 極致通透水晶液態玻璃 (VisionOS / Liquid Glass 精調版) === */
     .glass-btn,
     .search-capsule,
     .capsule-pill,
     .main-content,
     .bottom-player,
-    .settings-drawer,
-    .track-item {
+    .settings-drawer {
       background: linear-gradient(
         135deg,
-        rgba(255, 255, 255, 0.14) 0%,
-        rgba(255, 255, 255, 0.04) 100%
+        rgba(255, 255, 255, 0.12) 0%,
+        rgba(255, 255, 255, 0.02) 45%,
+        rgba(255, 255, 255, 0.06) 100%
       ) !important;
-      backdrop-filter: blur(28px) saturate(180%) !important;
-      -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-      border: 1px solid rgba(255, 255, 255, 0.22) !important;
-      border-top: 1px solid rgba(255, 255, 255, 0.42) !important;
-      border-left: 1px solid rgba(255, 255, 255, 0.32) !important;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28),
-                  inset 0 1px 1px rgba(255, 255, 255, 0.35) !important;
+      backdrop-filter: blur(10px) saturate(210%) contrast(105%) !important;
+      -webkit-backdrop-filter: blur(10px) saturate(210%) contrast(105%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
+      border-top: 1.5px solid rgba(255, 255, 255, 0.65) !important;
+      border-left: 1.5px solid rgba(255, 255, 255, 0.45) !important;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35),
+                  inset 0 1px 1px rgba(255, 255, 255, 0.55),
+                  inset 0 -1px 2px rgba(255, 255, 255, 0.15) !important;
     }
 
+    /* 歌曲清單項目保持極度清透，避免疊加兩層變濁 */
+    .track-item {
+      background: rgba(255, 255, 255, 0.03) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.25) !important;
+      box-shadow: none !important;
+      transition: all 0.25s ease !important;
+    }
+    .track-item:hover {
+      background: rgba(255, 255, 255, 0.12) !important;
+      border-color: rgba(255, 255, 255, 0.4) !important;
+      transform: translateY(-1px);
+    }
+
+    /* 選中狀態的水晶發光玻璃 */
     .capsule-pill.active,
     .track-item.active {
       background: linear-gradient(
         135deg,
-        rgba(255, 255, 255, 0.28) 0%,
-        rgba(255, 255, 255, 0.10) 100%
+        rgba(255, 255, 255, 0.25) 0%,
+        rgba(255, 255, 255, 0.08) 100%
       ) !important;
-      border: 1px solid rgba(255, 255, 255, 0.55) !important;
-      box-shadow: 0 4px 20px rgba(255, 255, 255, 0.18),
-                  inset 0 1px 2px rgba(255, 255, 255, 0.6) !important;
+      border: 1px solid rgba(255, 255, 255, 0.7) !important;
+      box-shadow: 0 4px 20px rgba(255, 255, 255, 0.25),
+                  inset 0 1px 2px rgba(255, 255, 255, 0.8) !important;
     }
+
 
        /* === 3. 60fps 獨立流光圖層（100% 不會卡單色） === */
     body.ambient-flow::before {
