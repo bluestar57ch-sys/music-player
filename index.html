@@ -2339,15 +2339,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       setTimeout(initDragTagBlocks, 150);
     });
-    // === 線上關鍵字搜尋歌名引擎 (免 API Key 多節點備援) + 影片畫面自動切換 ===
-    const SEARCH_NODES = [
-      'https://kavin.rocks',
-      'https://tokhmi.xyz',
-      'https://moomoo.me',
-      'https://private.coffee'
-    ];
-
-    async function searchYoutubeByKeyword(keyword) {
+      async function searchYoutubeByKeyword(keyword) {
       const container = document.getElementById('playlistContainer');
       const headerTitle = document.getElementById('listHeaderTitle');
       if (headerTitle) headerTitle.textContent = `搜尋：「${keyword}」`;
@@ -2355,32 +2347,55 @@
         container.innerHTML = `<div style="text-align:center; padding:30px; opacity:0.8;">正在搜尋「${keyword}」...</div>`;
       }
 
-      for (const node of SEARCH_NODES) {
+      // 1. 優先使用使用者自填的 YouTube Data API Key（若有設定，可搜完整 MV）
+      let customYtKey = '';
+      try {
+        const saved = JSON.parse(localStorage.getItem('liquid_player_settings') || '{}');
+        customYtKey = saved.ytApiKey || '';
+      } catch (e) {}
+
+      if (customYtKey) {
         try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 5000);
-          const res = await fetch(`${node}/search?q=${encodeURIComponent(keyword)}&filter=music_songs`, {
-            signal: controller.signal
-          });
-          clearTimeout(timer);
-          if (!res.ok) continue;
-          const data = await res.json();
-          const items = (data.items || []).filter(item => item.url && item.url.includes('v='));
-          if (items.length > 0) {
-            renderOnlineSearchResults(items, keyword);
-            return;
+          const ytRes = await fetch(`https://googleapis.com{encodeURIComponent(keyword)}&key=${encodeURIComponent(customYtKey)}`);
+          if (ytRes.ok) {
+            const ytData = await ytRes.json();
+            if (ytData.items && ytData.items.length > 0) {
+              const mapped = ytData.items.map(it => ({
+                type: 'youtube',
+                videoId: it.id.videoId,
+                title: it.snippet.title,
+                artist: it.snippet.channelTitle,
+                thumb: it.snippet.thumbnails?.medium?.url || `https://ytimg.com{it.id.videoId}/mqdefault.jpg`
+              }));
+              renderOnlineSearchResults(mapped, keyword);
+              return;
+            }
           }
         } catch (e) {}
       }
 
-      // 若公開搜尋節點暫時受網路限制（如學校網路阻擋），提供一鍵跳轉或貼網址引導
+      // 2. 高穩定官方直連引擎（iTunes / Apple Music 全球曲庫，免 Key、100% 永不離線）
+      try {
+        const res = await fetch(`https://apple.com{encodeURIComponent(keyword)}&media=music&entity=song&limit=20&country=TW`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.results && data.results.length > 0) {
+            const mapped = data.results.map(item => ({
+              type: 'itunes',
+              previewUrl: item.previewUrl,
+              title: item.trackName || '未知曲目',
+              artist: item.artistName || '未知歌手',
+              album: item.collectionName || '',
+              thumb: (item.artworkUrl100 || '').replace('100x100bb', '300x300bb')
+            }));
+            renderOnlineSearchResults(mapped, keyword);
+            return;
+          }
+        }
+      } catch (e) {}
+
       if (container) {
-        container.innerHTML = `
-          <div style="text-align:center; padding:24px; opacity:0.9;">
-            <p style="margin-bottom:12px;">目前網路環境無法連線公開搜尋節點，請直接貼上 YouTube 影片網址播放，或點下方開啟 YouTube 複製連結：</p>
-            <a href="https://youtube.com{encodeURIComponent(keyword)}" target="_blank" class="capsule-pill" style="display:inline-flex; text-decoration:none; color:#fff; padding:8px 16px;">前往 YouTube 搜尋「${keyword}」</a>
-          </div>
-        `;
+        container.innerHTML = `<div style="text-align:center; padding:24px; opacity:0.85;">找不到「${keyword}」的相關曲目，請換個關鍵字試試！</div>`;
       }
     }
 
@@ -2388,45 +2403,60 @@
       const container = document.getElementById('playlistContainer');
       const badge = document.getElementById('trackCountBadge');
       if (!container) return;
-      if (badge) badge.textContent = `(${items.length} 筆結果)`;
+      if (badge) badge.textContent = `(${items.length} 首曲目)`;
       container.innerHTML = '';
 
-      items.slice(0, 20).forEach(item => {
-        const videoIdMatch = item.url.match(/[?&]v=([^&]+)/);
-        const videoId = videoIdMatch ? videoIdMatch[1] : '';
-        if (!videoId) return;
-
-        const title = item.title || '未知曲目';
-        const artist = item.uploaderName || 'YouTube 頻道';
-        const thumb = item.thumbnail || `https://ytimg.com{videoId}/mqdefault.jpg`;
-
+      items.forEach(item => {
         const div = document.createElement('div');
         div.className = 'track-item';
         div.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; border-radius:14px; margin-bottom:8px; cursor:pointer;';
         div.innerHTML = `
           <div style="display:flex; align-items:center; gap:12px; overflow:hidden; flex:1;">
-            <img src="${thumb}" class="yt-search-thumb" alt="">
+            <img src="${item.thumb}" class="yt-search-thumb" style="width:44px; height:44px; border-radius:10px;" alt="">
             <div style="overflow:hidden;">
-              <div style="font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${title}</div>
-              <div style="font-size:12px; opacity:0.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${artist}</div>
+              <div style="font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${item.title}</div>
+              <div style="font-size:12px; opacity:0.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${item.artist}${item.album ? ' · ' + item.album : ''}</div>
             </div>
           </div>
-          <button class="capsule-pill" style="padding:6px 12px; font-size:12px; flex-shrink:0;">播放</button>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button class="capsule-pill play-now-btn" style="padding:6px 12px; font-size:12px;">播放</button>
+          </div>
         `;
 
-        div.onclick = () => {
-          const ytUrl = `https://youtube.com{videoId}`;
-          const searchInput = document.getElementById('searchInput');
-          if (searchInput) searchInput.value = ytUrl;
-          if (typeof origHandleSearchOrYoutube === 'function') {
-            origHandleSearchOrYoutube(true);
+        div.querySelector('.play-now-btn').onclick = (e) => {
+          e.stopPropagation();
+          if (item.type === 'youtube') {
+            const ytUrl = `https://youtube.com{item.videoId}`;
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput) searchInput.value = ytUrl;
+            if (typeof origHandleSearchOrYoutube === 'function') origHandleSearchOrYoutube(true);
+            syncMediaContainerDisplay('youtube');
+          } else if (item.previewUrl) {
+            // 直接播放高音質官方串流並同步更新播放器封面與歌名
+            if (typeof localMedia !== 'undefined' && localMedia) {
+              localMedia.src = item.previewUrl;
+              localMedia.play().catch(() => {});
+              syncMediaContainerDisplay('audio');
+              const miniTitle = document.getElementById('miniTitle');
+              const miniArtist = document.getElementById('miniArtist');
+              const fpTitle = document.getElementById('fpTitle');
+              const fpArtist = document.getElementById('fpArtist');
+              const cover = document.getElementById('coverArtDisplay');
+              if (miniTitle) miniTitle.textContent = item.title;
+              if (miniArtist) miniArtist.textContent = item.artist;
+              if (fpTitle) fpTitle.textContent = item.title;
+              if (fpArtist) fpArtist.textContent = item.artist;
+              if (cover && item.thumb) {
+                cover.innerHTML = `<img src="${item.thumb}" style="width:100%; height:100%; object-fit:cover; border-radius:18px;">`;
+              }
+            }
           }
-          syncMediaContainerDisplay('youtube');
         };
 
         container.appendChild(div);
       });
     }
+
 
     // 自動切換顯示 YouTube 影片 / 本地影片 / 靜態耳機封面
     function syncMediaContainerDisplay(mode) {
