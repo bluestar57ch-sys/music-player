@@ -2339,7 +2339,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       setTimeout(initDragTagBlocks, 150);
     });
-                  async function searchYoutubeByKeyword(keyword) {
+            async function searchYoutubeByKeyword(keyword) {
       const container = document.getElementById('playlistContainer');
       const headerTitle = document.getElementById('listHeaderTitle');
       if (headerTitle) headerTitle.textContent = '搜尋：' + keyword;
@@ -2347,69 +2347,22 @@
         container.innerHTML = '<div style="text-align:center; padding:30px; opacity:0.8;">正在搜尋「' + keyword + '」...</div>';
       }
 
-      // 輔助函式：透過公開跨域代理抓資料，100% 繞過手機瀏覽器反追蹤腳本攔截
-      const fetchViaProxy = async function(targetUrl) {
-        const proxies = [
-          'https://allorigins.win' + encodeURIComponent(targetUrl),
-          'https://corsproxy.io?' + encodeURIComponent(targetUrl)
-        ];
-        for (let i = 0; i < proxies.length; i++) {
-          try {
-            const controller = new AbortController();
-            const timer = setTimeout(function() { controller.abort(); }, 6000);
-            const res = await fetch(proxies[i], { signal: controller.signal });
-            clearTimeout(timer);
-            if (res.ok) {
-              return await res.json();
-            }
-          } catch (e) {}
+      try {
+        const res = await fetch('/api/search?q=' + encodeURIComponent(keyword));
+        if (res.ok) {
+          const data = await res.json();
+          if (data.items && data.items.length > 0) {
+            renderOnlineSearchResults(data.items, keyword);
+            return;
+          }
         }
-        return null;
-      };
-
-      // 1. 搜尋 Deezer 全球曲庫（完整收錄周杰倫等華語、日韓、西洋歌手）
-      const dzUrl = 'https://deezer.com' + encodeURIComponent(keyword) + '&limit=20';
-      const dzData = await fetchViaProxy(dzUrl);
-      if (dzData && dzData.data && dzData.data.length > 0) {
-        const mapped = dzData.data.map(function(item) {
-          return {
-            type: 'stream',
-            previewUrl: item.preview,
-            title: item.title || '未知曲目',
-            artist: (item.artist && item.artist.name) ? item.artist.name : '未知歌手',
-            album: (item.album && item.album.title) ? item.album.title : '',
-            thumb: (item.album && (item.album.cover_medium || item.album.cover)) ? (item.album.cover_medium || item.album.cover) : ''
-          };
-        });
-        renderOnlineSearchResults(mapped, keyword);
-        return;
-      }
-
-      // 2. 備援搜尋 iTunes 台灣曲庫
-      const itUrl = 'https://apple.com' + encodeURIComponent(keyword) + '&media=music&limit=20&country=TW';
-      const itData = await fetchViaProxy(itUrl);
-      if (itData && itData.results && itData.results.length > 0) {
-        const validItems = itData.results.filter(function(item) { return item.previewUrl; });
-        if (validItems.length > 0) {
-          const mapped = validItems.map(function(item) {
-            return {
-              type: 'stream',
-              previewUrl: item.previewUrl,
-              title: item.trackName || '未知曲目',
-              artist: item.artistName || '未知歌手',
-              album: item.collectionName || '',
-              thumb: (item.artworkUrl100 || '').replace('100x100bb', '300x300bb')
-            };
-          });
-          renderOnlineSearchResults(mapped, keyword);
-          return;
-        }
-      }
+      } catch (e) {}
 
       if (container) {
-        container.innerHTML = '<div style="text-align:center; padding:28px; opacity:0.85;">找不到「' + keyword + '」的線上串流結果，請稍後再試或檢查網路連線。</div>';
+        container.innerHTML = '<div style="text-align:center; padding:28px; opacity:0.85;">找不到「' + keyword + '」的相關結果，請確認網站已透過 Vercel 部署或稍後再試。</div>';
       }
     }
+
 
 
 
