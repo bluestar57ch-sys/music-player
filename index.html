@@ -903,6 +903,48 @@
       border: 1px solid rgba(56, 189, 248, 0.5);
       margin-left: 6px;
     }
+    /* === 修復設定欄與通知中心不透明度，徹底消除手機/電腦重疊 === */
+    .settings-drawer,
+    #settingsDrawer,
+    .notification-dropdown,
+    #notificationPanel,
+    [class*="notif"],
+    [id*="notif"] {
+      background: rgba(12, 16, 28, 0.97) !important;
+      backdrop-filter: blur(22px) saturate(160%) !important;
+      -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.22) !important;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75) !important;
+      z-index: 10000 !important;
+    }
+    /* 隱藏通知中心裡誤生成的歌曲刪除鈕 */
+    [class*="notif"] .row-del-btn,
+    [id*="notif"] .row-del-btn {
+      display: none !important;
+    }
+    /* 搜尋紀錄膠囊列 */
+    #searchHistoryBar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 12px 6px 12px;
+      scrollbar-width: none;
+    }
+    #searchHistoryBar::-webkit-scrollbar {
+      display: none;
+    }
+    .sh-chip {
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-size: 12px;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
 
 
     </style>
