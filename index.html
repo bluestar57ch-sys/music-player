@@ -1687,70 +1687,211 @@
             }
         }
 
-        function changeTheme(theme) {
-            const body = document.body;
-            body.className = '';
-            const customImgGroup = document.getElementById('customImgGroup');
-            if (customImgGroup) customImgGroup.style.display = 'none';
-
-            if (theme !== 'custom-img') {
-                document.documentElement.style.setProperty('--custom-bg-image', 'none');
+            // === 雙引擎永久記憶系統 (IndexedDB 大容量媒體庫 + localStorage 全設定記憶) ===
+    const LiquidDB = {
+      dbName: 'LiquidGlassPlayerDB',
+      storeName: 'mediaFiles',
+      init() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(this.dbName, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(this.storeName)) {
+              db.createObjectStore(this.storeName, { keyPath: 'id' });
             }
-
-            if (theme === 'gaming') body.classList.add('theme-gaming');
-            else if (theme === 'calm') body.classList.add('theme-calm');
-            else if (theme === 'club') body.classList.add('theme-club');
-            else if (theme === 'default') {
-                const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                body.classList.add(prefersDark ? 'theme-default-dark' : 'theme-default-light');
-            } else if (theme === 'ambient') {
-                body.classList.add('ambient-flow');
-            } else if (theme === 'custom-img') {
-                if (customImgGroup) customImgGroup.style.display = 'flex';
-            }
-        }
-
-        function handleBgImageFile(file) {
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (e) => setCustomBackground(e.target.result);
-            reader.readAsDataURL(file);
-        }
-
-        function setCustomBackground(url) {
-            if (!url) return;
-            document.documentElement.style.setProperty('--custom-bg-image', `url('${url}')`);
-        }
-
-        function undoState() {
-            alert('已還原上一步設定');
-        }
-
-        function resetDefaults() {
-            changeTheme('default');
-            const themeSel = document.getElementById('themeSelect');
-            if (themeSel) themeSel.value = 'default';
-            updateFadeSeconds(2.5);
-            const fadeSlider = document.getElementById('fadeSlider');
-            if (fadeSlider) fadeSlider.value = 2.5;
-            resetTabOrderDefault();
-            alert('已重置為預設值');
-        }
-
-        // 初始化執行
-        window.addEventListener('DOMContentLoaded', () => {
-          try {
-             renderTopRow2();
-             updateLoginUI();
-             renderPlaylist();
-          } catch (e) {
-             localStorage.clear();
-             renderTopRow2();
-             updateLoginUI();
-             renderPlaylist();
-            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async saveTrackFile(file) {
+        const db = await this.init();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readwrite');
+          const id = 'track_' + file.name + '_' + file.size;
+          tx.objectStore(this.storeName).put({
+            id,
+            name: file.name,
+            type: file.type,
+            blob: file,
+            addedAt: Date.now()
           });
-        
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      },
+      async getAllTrackFiles() {
+        const db = await this.init();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readonly');
+          const req = tx.objectStore(this.storeName).getAll();
+          req.onsuccess = () => {
+            const items = (req.result || []).filter(item => item.id.startsWith('track_'));
+            items.sort((a, b) => a.addedAt - b.addedAt);
+            const files = items.map(item => new File([item.blob], item.name, { type: item.type }));
+            resolve(files);
+          };
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async saveBgBlob(file) {
+        const db = await this.init();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readwrite');
+          tx.objectStore(this.storeName).put({ id: 'custom_bg_image', blob: file });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      },
+      async getBgUrl() {
+        const db = await this.init();
+        return new Promise((resolve) => {
+          const tx = db.transaction(this.storeName, 'readonly');
+          const req = tx.objectStore(this.storeName).get('custom_bg_image');
+          req.onsuccess = () => {
+            if (req.result && req.result.blob) {
+              resolve(URL.createObjectURL(req.result.blob));
+            } else {
+              resolve(null);
+            }
+          };
+          req.onerror = () => resolve(null);
+        });
+      },
+      async clearAllMedia() {
+        const db = await this.init();
+        return new Promise((resolve) => {
+          const tx = db.transaction(this.storeName, 'readwrite');
+          tx.objectStore(this.storeName).clear();
+          tx.oncomplete = () => resolve();
+        });
+      }
+    };
+
+    function saveAppSettings(extra = {}) {
+      try {
+        const current = JSON.parse(localStorage.getItem('liquid_player_settings') || '{}');
+        const updated = Object.assign(current, extra);
+        localStorage.setItem('liquid_player_settings', JSON.stringify(updated));
+      } catch (e) {}
+    }
+
+    function changeTheme(theme) {
+      const body = document.body;
+      body.className = '';
+      const customImgGroup = document.getElementById('customImgGroup');
+      if (customImgGroup) customImgGroup.style.display = 'none';
+
+      if (theme !== 'custom-img') {
+        document.documentElement.style.setProperty('--custom-bg-image', 'none');
+      }
+
+      if (theme === 'gaming') body.classList.add('theme-gaming');
+      else if (theme === 'calm') body.classList.add('theme-calm');
+      else if (theme === 'club') body.classList.add('theme-club');
+      else if (theme === 'default') {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        body.classList.add(prefersDark ? 'theme-default-dark' : 'theme-default-light');
+      } else if (theme === 'ambient') {
+        body.classList.add('ambient-flow');
+      } else if (theme === 'custom-img') {
+        if (customImgGroup) customImgGroup.style.display = 'flex';
+        LiquidDB.getBgUrl().then(url => {
+          if (url) setCustomBackground(url);
+        });
+      }
+      saveAppSettings({ theme });
+    }
+
+    function handleBgImageFile(file) {
+      if (!file) return;
+      LiquidDB.saveBgBlob(file).catch(() => {});
+      const url = URL.createObjectURL(file);
+      setCustomBackground(url);
+      saveAppSettings({ theme: 'custom-img' });
+    }
+
+    function setCustomBackground(url) {
+      if (!url) return;
+      document.documentElement.style.setProperty('--custom-bg-image', `url('${url}')`);
+    }
+
+    function undoState() {
+      alert('已還原上一步設定');
+    }
+
+    function resetDefaults() {
+      localStorage.removeItem('liquid_player_settings');
+      LiquidDB.clearAllMedia().catch(() => {});
+      changeTheme('default');
+      const themeSel = document.getElementById('themeSelect');
+      if (themeSel) themeSel.value = 'default';
+      updateFadeSeconds(2.5);
+      const fadeSlider = document.getElementById('fadeSlider');
+      if (fadeSlider) fadeSlider.value = 2.5;
+      if (typeof resetTabOrderDefault === 'function') resetTabOrderDefault();
+      alert('已重置為預設值並清除本機快取媒體');
+    }
+
+    // 初始化執行（自動還原記憶的設定與本地歌曲）
+    window.addEventListener('DOMContentLoaded', async () => {
+      // 1. 監聽本地檔案匯入並自動存入 IndexedDB
+      const localInput = document.getElementById('localFileInput');
+      if (localInput) {
+        localInput.addEventListener('change', async (e) => {
+          const files = Array.from(e.target.files || []);
+          for (const f of files) {
+            try { await LiquidDB.saveTrackFile(f); } catch (err) {}
+          }
+        });
+      }
+
+      // 2. 監聽淡出秒數與音量調整並自動記憶
+      const fadeSlider = document.getElementById('fadeSlider');
+      if (fadeSlider) {
+        fadeSlider.addEventListener('change', (e) => saveAppSettings({ fadeDuration: parseFloat(e.target.value) }));
+      }
+      const volSlider = document.getElementById('volumeSlider');
+      if (volSlider) {
+        volSlider.addEventListener('change', (e) => saveAppSettings({ volume: parseFloat(e.target.value) }));
+      }
+
+      // 3. 還原先前儲存的設定
+      try {
+        const saved = JSON.parse(localStorage.getItem('liquid_player_settings') || '{}');
+        if (saved.theme) {
+          const themeSel = document.getElementById('themeSelect');
+          if (themeSel) themeSel.value = saved.theme;
+          changeTheme(saved.theme);
+        }
+        if (typeof saved.fadeDuration === 'number') {
+          const fs = document.getElementById('fadeSlider');
+          if (fs) fs.value = saved.fadeDuration;
+          if (typeof updateFadeSeconds === 'function') updateFadeSeconds(saved.fadeDuration);
+        }
+        if (typeof saved.volume === 'number' && typeof localMedia !== 'undefined' && localMedia) {
+          if (volSlider) volSlider.value = saved.volume;
+          localMedia.volume = saved.volume;
+        }
+      } catch (e) {}
+
+      // 4. 渲染介面並從 IndexedDB 還原先前匯入的本地音樂
+      try {
+        if (typeof renderTopRow2 === 'function') renderTopRow2();
+        if (typeof updateLoginUI === 'function') updateLoginUI();
+        if (typeof renderPlaylist === 'function') renderPlaylist();
+
+        const savedFiles = await LiquidDB.getAllTrackFiles();
+        if (savedFiles.length > 0 && typeof handleLocalFiles === 'function') {
+          handleLocalFiles(savedFiles);
+        }
+      } catch (e) {
+        if (typeof renderTopRow2 === 'function') renderTopRow2();
+        if (typeof updateLoginUI === 'function') updateLoginUI();
+        if (typeof renderPlaylist === 'function') renderPlaylist();
+      }
+    });
+
 
     </script>
 </body>
