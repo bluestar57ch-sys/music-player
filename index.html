@@ -4138,6 +4138,82 @@
         }, 600);
       }, 1000);
     });
+    // === 模組 I：YouTube 純音訊背景播放模式（走原生 <audio>，關螢幕100%不斷線） ===
+    var lpAudioBgMode = LP_STORE.get('lp_audio_bg_mode', true);
+
+    async function tryPlayYoutubeAsNativeAudio(videoId) {
+      if (!videoId || typeof localMedia === 'undefined' || !localMedia) return false;
+      try {
+        var res = await fetch('/api/audio?id=' + encodeURIComponent(videoId));
+        if (!res.ok) return false;
+        var data = await res.json();
+        if (data && data.audioUrl) {
+          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.stopVideo === 'function') {
+            ytPlayer.stopVideo();
+          }
+          localMedia.src = data.audioUrl;
+          localMedia.play().catch(function() {});
+          if (typeof syncMediaContainerDisplay === 'function') syncMediaContainerDisplay('audio');
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    // 攔截搜尋結果點擊：若開啟「背景純音訊模式」，優先以原生 <audio> 播放
+    var hookBgRender = window.renderOnlineSearchResults;
+    window.renderOnlineSearchResults = function(items, keyword) {
+      if (typeof hookBgRender === 'function') hookBgRender(items, keyword);
+      var container = document.getElementById('playlistContainer');
+      if (!container) return;
+      var btns = container.querySelectorAll('.play-now-btn');
+      btns.forEach(function(btn, idx) {
+        var item = items[idx];
+        if (!item || item.type !== 'youtube' || !item.videoId) return;
+        var prevClick = btn.onclick;
+        btn.onclick = async function(e) {
+          e.stopPropagation();
+          if (typeof applyRealSongMeta === 'function') {
+            applyRealSongMeta(item.title, item.artist, item.thumb, item.videoId, '');
+          }
+          if (lpAudioBgMode) {
+            var ok = await tryPlayYoutubeAsNativeAudio(item.videoId);
+            if (ok) return;
+          }
+          if (typeof prevClick === 'function') prevClick.call(this, e);
+        };
+      });
+    };
+
+    // 在全螢幕播放器頂部狀態旁加上「🎧 背景聽歌：開/關」切換鈕
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var modal = document.querySelector('.full-player-modal, #fullPlayerModal, .full-player');
+        if (!modal || document.getElementById('bgAudioToggleBtn')) return;
+        var topHeader = modal.querySelector('div');
+        if (!topHeader) return;
+
+        var toggleBtn = document.createElement('button');
+        toggleBtn.id = 'bgAudioToggleBtn';
+        toggleBtn.className = 'capsule-pill';
+        toggleBtn.style.cssText = 'font-size:11px;padding:4px 10px;margin-left:6px;';
+        function refreshToggleText() {
+          toggleBtn.textContent = lpAudioBgMode ? '🎧 背景純音：開' : '🎬 MV模式：開';
+          toggleBtn.style.background = lpAudioBgMode ? 'rgba(59,130,246,0.45)' : 'rgba(255,255,255,0.14)';
+        }
+        refreshToggleText();
+        toggleBtn.onclick = function(e) {
+          e.stopPropagation();
+          lpAudioBgMode = !lpAudioBgMode;
+          LP_STORE.set('lp_audio_bg_mode', lpAudioBgMode);
+          refreshToggleText();
+          if (lpAudioBgMode && typeof currentSongMeta !== 'undefined' && currentSongMeta.videoId) {
+            tryPlayYoutubeAsNativeAudio(currentSongMeta.videoId);
+          }
+        };
+        topHeader.appendChild(toggleBtn);
+      }, 1050);
+    });
 
 
     </script>
