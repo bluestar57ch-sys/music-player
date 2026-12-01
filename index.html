@@ -2070,21 +2070,19 @@
             replaced = true;
           }
         }
-        if (replaced && textNode.parentNode) {
-          const span = document.createElement('span');
-          span.innerHTML = html;
-          textNode.parentNode.replaceChild(span, textNode);
-        }
+              if (replaced && textNode.parentNode) {
+        const span = document.createElement('span');
+        span.innerHTML = html;
+        textNode.parentNode.replaceChild(span, textNode);
       }
-    }
-
-    // 監聽畫面動態變化，無論切換分類、播放或更新清單都自動維持 SVG 精緻圖示
-    window.addEventListener('DOMContentLoaded', () => {
-      upgradeEmojiToSvg();
-      const observer = new MutationObserver(() => upgradeEmojiToSvg());
-      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     });
+  }
 
+  window.addEventListener('DOMContentLoaded', () => {
+    upgradeEmojiToSvg();
+    const observer = new MutationObserver(() => upgradeEmojiToSvg());
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
 
     </script>
 </body>
