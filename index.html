@@ -4444,6 +4444,45 @@
         clearLocalEngineFromStorage();
       }
     }, true);
+    // === 模組 O：網頁載入與點播線上歌曲時，全自動切回「雙引擎就緒」（免手動切換） ===
+    function autoSwitchToOnlineDualEngine() {
+      try {
+        for (var k = localStorage.length - 1; k >= 0; k--) {
+          var key = localStorage.key(k);
+          var raw = localStorage.getItem(key) || '';
+          var low = raw.trim().toLowerCase();
+          // 只要某個獨立設定值剛好是 "local" 或 "offline"，直接清除重置
+          if (low === 'local' || low === '"local"' || low === 'offline' || low === '"offline"') {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch (e) {}
+
+      try {
+        if (typeof isLocalMode !== 'undefined') isLocalMode = false;
+        if (typeof isOffline !== 'undefined') isOffline = false;
+        if (typeof activeEngine !== 'undefined') activeEngine = 'youtube';
+      } catch (e) {}
+
+      document.querySelectorAll('span, div, button').forEach(function(el) {
+        if (el.children.length === 0 && (el.textContent || '').trim() === '離線本地引擎') {
+          el.textContent = '雙引擎就緒';
+        }
+      });
+    }
+
+    // 1. 網頁每次重新整理載入後，自動執行切回雙引擎
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(autoSwitchToOnlineDualEngine, 300);
+      setTimeout(autoSwitchToOnlineDualEngine, 1100);
+    });
+
+    // 2. 每次點擊搜尋清單或推薦清單播放時，同步自動切回雙引擎
+    document.addEventListener('click', function(e) {
+      if (e.target.closest('.play-now-btn')) {
+        autoSwitchToOnlineDualEngine();
+      }
+    }, true);
 
 
     </script>
