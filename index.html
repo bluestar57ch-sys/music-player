@@ -656,8 +656,8 @@
     }
 
 
-    /* === 4. 自訂背景圖片模式 === */
-    body[style*="--custom-bg-image"] {
+        /* === 4. 自訂背景圖片模式 === */
+    body.theme-custom-img {
       background-color: #090d16 !important;
       background-image: var(--custom-bg-image) !important;
       background-size: cover !important;
@@ -666,6 +666,10 @@
       background-attachment: fixed !important;
       animation: none !important;
     }
+    body.theme-custom-img::before {
+      display: none !important;
+    }
+
 
 
     </style>
@@ -1231,33 +1235,57 @@
             }, intervalTime);
         }
 
-        function initWebAudio() {
-            if (audioCtx || !localMedia) return;
-            try {
-                const AudioContext = window.AudioContext || window.webkitAudioContext;
-                audioCtx = new AudioContext();
-                sourceNode = audioCtx.createMediaElementSource(localMedia);
-                bassFilter = audioCtx.createBiquadFilter();
-                bassFilter.type = 'lowshelf';
-                bassFilter.frequency.value = 200;
+            let currentEqPreset = 'normal';
 
-                trebleFilter = audioCtx.createBiquadFilter();
-                trebleFilter.type = 'highshelf';
-                trebleFilter.frequency.value = 3000;
+    function initWebAudio() {
+      if (audioCtx || !localMedia) return;
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+        sourceNode = audioCtx.createMediaElementSource(localMedia);
 
-                sourceNode.connect(bassFilter);
-                bassFilter.connect(trebleFilter);
-                trebleFilter.connect(audioCtx.destination);
-            } catch (e) {}
-        }
+        // 前級音量緩衝（預留動態空間，防止推高 EQ 時破音）
+        const preGain = audioCtx.createGain();
+        preGain.gain.value = 0.78;
 
-        function applyEqualizer(preset) {
-            if (!bassFilter || !trebleFilter) return;
-            if (preset === 'normal') { bassFilter.gain.value = 0; trebleFilter.gain.value = 0; }
-            else if (preset === 'bass') { bassFilter.gain.value = 12; trebleFilter.gain.value = -2; }
-            else if (preset === 'vocal') { bassFilter.gain.value = -3; trebleFilter.gain.value = 7; }
-            else if (preset === 'electronic') { bassFilter.gain.value = 8; trebleFilter.gain.value = 6; }
-        }
+        bassFilter = audioCtx.createBiquadFilter();
+        bassFilter.type = 'lowshelf';
+        bassFilter.frequency.value = 160;
+
+        trebleFilter = audioCtx.createBiquadFilter();
+        trebleFilter.type = 'highshelf';
+        trebleFilter.frequency.value = 3500;
+
+        // 動態防破音限幅器 (Limiter)，保護耳機不爆音
+        const limiter = audioCtx.createDynamicsCompressor();
+        limiter.threshold.value = -6;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.15;
+
+        sourceNode.connect(preGain);
+        preGain.connect(bassFilter);
+        bassFilter.connect(trebleFilter);
+        trebleFilter.connect(limiter);
+        limiter.connect(audioCtx.destination);
+
+        applyEqualizer(currentEqPreset, false);
+      } catch (e) {}
+    }
+
+    function applyEqualizer(preset, shouldSave = true) {
+      currentEqPreset = preset || 'normal';
+      if (shouldSave && typeof saveAppSettings === 'function') {
+        saveAppSettings({ eq: currentEqPreset });
+      }
+      if (!bassFilter || !trebleFilter) return;
+      if (preset === 'normal') { bassFilter.gain.value = 0; trebleFilter.gain.value = 0; }
+      else if (preset === 'bass') { bassFilter.gain.value = 6.5; trebleFilter.gain.value = -1; }
+      else if (preset === 'vocal') { bassFilter.gain.value = -2; trebleFilter.gain.value = 4.5; }
+      else if (preset === 'electronic') { bassFilter.gain.value = 5; trebleFilter.gain.value = 4; }
+    }
+
 
         let ytPlayer = null;
         let ytReady = false;
@@ -1776,14 +1804,14 @@
       } catch (e) {}
     }
 
-    function changeTheme(theme) {
+       function changeTheme(theme) {
       const body = document.body;
       body.className = '';
       const customImgGroup = document.getElementById('customImgGroup');
       if (customImgGroup) customImgGroup.style.display = 'none';
 
       if (theme !== 'custom-img') {
-        document.documentElement.style.setProperty('--custom-bg-image', 'none');
+        body.style.removeProperty('--custom-bg-image');
       }
 
       if (theme === 'gaming') body.classList.add('theme-gaming');
@@ -1813,7 +1841,8 @@
 
     function setCustomBackground(url) {
       if (!url) return;
-      document.documentElement.style.setProperty('--custom-bg-image', `url('${url}')`);
+      document.body.className = 'theme-custom-img';
+      document.body.style.setProperty('--custom-bg-image', `url("${url}")`);
     }
 
     function undoState() {
@@ -1826,6 +1855,9 @@
       changeTheme('default');
       const themeSel = document.getElementById('themeSelect');
       if (themeSel) themeSel.value = 'default';
+      applyEqualizer('normal');
+      const eqSel = document.getElementById('eqSelect');
+      if (eqSel) eqSel.value = 'normal';
       updateFadeSeconds(2.5);
       const fadeSlider = document.getElementById('fadeSlider');
       if (fadeSlider) fadeSlider.value = 2.5;
@@ -1835,7 +1867,6 @@
 
     // 初始化執行（自動還原記憶的設定與本地歌曲）
     window.addEventListener('DOMContentLoaded', async () => {
-      // 1. 監聽本地檔案匯入並自動存入 IndexedDB
       const localInput = document.getElementById('localFileInput');
       if (localInput) {
         localInput.addEventListener('change', async (e) => {
@@ -1846,7 +1877,6 @@
         });
       }
 
-      // 2. 監聽淡出秒數與音量調整並自動記憶
       const fadeSlider = document.getElementById('fadeSlider');
       if (fadeSlider) {
         fadeSlider.addEventListener('change', (e) => saveAppSettings({ fadeDuration: parseFloat(e.target.value) }));
@@ -1856,13 +1886,19 @@
         volSlider.addEventListener('change', (e) => saveAppSettings({ volume: parseFloat(e.target.value) }));
       }
 
-      // 3. 還原先前儲存的設定
+      // 還原先前儲存的設定（主題、圖片、等化器、淡出秒數、音量）
       try {
         const saved = JSON.parse(localStorage.getItem('liquid_player_settings') || '{}');
         if (saved.theme) {
           const themeSel = document.getElementById('themeSelect');
           if (themeSel) themeSel.value = saved.theme;
           changeTheme(saved.theme);
+        }
+        if (saved.eq) {
+          currentEqPreset = saved.eq;
+          const eqSel = document.getElementById('eqSelect');
+          if (eqSel) eqSel.value = saved.eq;
+          applyEqualizer(saved.eq, false);
         }
         if (typeof saved.fadeDuration === 'number') {
           const fs = document.getElementById('fadeSlider');
@@ -1875,7 +1911,7 @@
         }
       } catch (e) {}
 
-      // 4. 渲染介面並從 IndexedDB 還原先前匯入的本地音樂
+      // 渲染介面並從 IndexedDB 還原先前匯入的本地音樂
       try {
         if (typeof renderTopRow2 === 'function') renderTopRow2();
         if (typeof updateLoginUI === 'function') updateLoginUI();
@@ -1891,6 +1927,7 @@
         if (typeof renderPlaylist === 'function') renderPlaylist();
       }
     });
+
 
 
     </script>
