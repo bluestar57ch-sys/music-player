@@ -4184,6 +4184,44 @@
         };
       });
     };
+    // === 模組 J：徹底解除「播完本地音樂後卡在離線引擎」的狀態鎖 ===
+    function resetLocalEngineBeforeOnlinePlay() {
+      // 1. 停止並清空本地音訊舊檔案，避免卡住播放狀態
+      if (typeof localMedia !== 'undefined' && localMedia) {
+        try {
+          localMedia.pause();
+          localMedia.removeAttribute('src');
+          localMedia.load();
+        } catch (e) {}
+      }
+      // 2. 重置全域本地模式旗標（若有）
+      try {
+        if (typeof isLocalMode !== 'undefined') isLocalMode = false;
+        if (typeof currentMode !== 'undefined') currentMode = 'youtube';
+      } catch (e) {}
+
+      // 3. 把頂部引擎狀態文字從「離線本地引擎」恢復為「線上雙引擎就緒」
+      document.querySelectorAll('span, div').forEach(function(el) {
+        if (el.children.length === 0 && (el.textContent || '').indexOf('離線本地') !== -1) {
+          el.textContent = '雙引擎就緒';
+        }
+      });
+    }
+
+    // 每次點擊搜尋清單或智慧合輯播放時，先執行引擎重置解鎖
+    var hookUnlockOnline = window.renderOnlineSearchResults;
+    window.renderOnlineSearchResults = function(items, keyword) {
+      if (typeof hookUnlockOnline === 'function') hookUnlockOnline(items, keyword);
+      var container = document.getElementById('playlistContainer');
+      if (!container) return;
+      container.querySelectorAll('.play-now-btn').forEach(function(btn) {
+        var oldHandler = btn.onclick;
+        btn.onclick = function(e) {
+          resetLocalEngineBeforeOnlinePlay();
+          if (typeof oldHandler === 'function') return oldHandler.call(this, e);
+        };
+      });
+    };
 
     // 在全螢幕播放器頂部狀態旁加上「🎧 背景聽歌：開/關」切換鈕
     window.addEventListener('DOMContentLoaded', function() {
