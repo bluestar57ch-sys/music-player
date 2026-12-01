@@ -3044,6 +3044,85 @@
 
     setInterval(maintainPlaylistCleanAndLabeled, 1000);
 
+    // === 模組 A：本地儲存工具 + 清除通知中心 X + 搜尋紀錄 ===
+    var LP_STORE = {
+      get: function(k, def) {
+        try {
+          var v = localStorage.getItem(k);
+          return v ? JSON.parse(v) : def;
+        } catch (e) { return def; }
+      },
+      set: function(k, v) {
+        try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+      }
+    };
+
+    // 清除通知中心裡誤生成的紅色 X 按鈕
+    setInterval(function() {
+      var bad = document.querySelectorAll('[class*="notif"] .row-del-btn, [id*="notif"] .row-del-btn');
+      bad.forEach(function(b) { b.remove(); });
+    }, 800);
+
+    // 渲染搜尋紀錄膠囊列
+    function renderSearchHistoryBar() {
+      var input = document.getElementById('searchInput');
+      if (!input) return;
+      var header = input.closest('header') || input.parentElement.parentElement;
+      if (!header) return;
+
+      var bar = document.getElementById('searchHistoryBar');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'searchHistoryBar';
+        header.insertAdjacentElement('afterend', bar);
+      }
+
+      var list = LP_STORE.get('lp_search_history', []);
+      if (!list || list.length === 0) {
+        bar.style.display = 'none';
+        return;
+      }
+
+      bar.style.display = 'flex';
+      var html = '<span style="font-size:11px;opacity:0.65;flex-shrink:0;">搜尋紀錄：</span>';
+      list.slice(0, 10).forEach(function(kw) {
+        html += '<button class="sh-chip" data-kw="' + kw.replace(/"/g, '&quot;') + '">' + kw + '</button>';
+      });
+      html += '<button class="sh-chip" id="clearShBtn" style="background:rgba(255,80,80,0.25);">清除</button>';
+      bar.innerHTML = html;
+
+      bar.querySelectorAll('.sh-chip[data-kw]').forEach(function(btn) {
+        btn.onclick = function() {
+          input.value = this.getAttribute('data-kw');
+          if (typeof window.handleSearchOrYoutube === 'function') {
+            window.handleSearchOrYoutube(true);
+          }
+        };
+      });
+      var clr = document.getElementById('clearShBtn');
+      if (clr) {
+        clr.onclick = function() {
+          LP_STORE.set('lp_search_history', []);
+          renderSearchHistoryBar();
+        };
+      }
+    }
+
+    var hookSearchHist = window.searchYoutubeByKeyword;
+    window.searchYoutubeByKeyword = function(kw) {
+      if (kw && !/^https?:\/\//i.test(kw.trim())) {
+        var list = LP_STORE.get('lp_search_history', []);
+        var clean = kw.trim();
+        list = [clean].concat(list.filter(function(x) { return x !== clean; })).slice(0, 15);
+        LP_STORE.set('lp_search_history', list);
+        renderSearchHistoryBar();
+      }
+      if (typeof hookSearchHist === 'function') return hookSearchHist(kw);
+    };
+
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(renderSearchHistoryBar, 500);
+    });
 
 
     </script>
