@@ -2786,6 +2786,61 @@
         });
       }, 600);
     });
+            // === 自動將清單內所有「YouTube 串流資源 (ID)」還原為真實歌名與作者 ===
+    const resolvedYtCache = {};
+    async function autoResolveYoutubeTitles() {
+      const container = document.getElementById('playlistContainer');
+      if (!container) return;
+      const items = container.querySelectorAll('.track-item');
+      for (let i = 0; i < items.length; i++) {
+        const row = items[i];
+        const html = row.innerHTML || '';
+        const match = html.match(/YouTube 串流資源 \(([a-zA-Z0-9_-]{11})\)/);
+        if (!match) continue;
+        const vid = match;
+
+        if (!resolvedYtCache[vid]) {
+          try {
+            const oembedUrl = ['https://', 'www.youtube', '.com/oembed?url=https://youtube.com', vid, '&format=json'].join('');
+            const res = await fetch(oembedUrl);
+            if (res.ok) {
+              const info = await res.json();
+              resolvedYtCache[vid] = {
+                title: info.title || ('YouTube 歌曲 (' + vid + ')'),
+                author: info.author_name || 'YouTube 音樂'
+              };
+            }
+          } catch (e) {}
+        }
+
+        if (resolvedYtCache[vid]) {
+          // 替換畫面上顯示的標題與副標題
+          const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null, false);
+          let node;
+          while ((node = walker.nextNode())) {
+            if (node.nodeValue.indexOf('YouTube 串流資源 (' + vid + ')') !== -1) {
+              node.nodeValue = resolvedYtCache[vid].title;
+            } else if (node.nodeValue.trim() === 'YouTube 線上資源') {
+              node.nodeValue = resolvedYtCache[vid].author;
+            }
+          }
+          // 同步更新本地儲存的歌單資料，讓重新整理後也記住真實歌名
+          try {
+            for (let k = 0; k < localStorage.length; k++) {
+              const key = localStorage.key(k);
+              const val = localStorage.getItem(key);
+              if (val && val.indexOf('YouTube 串流資源 (' + vid + ')') !== -1) {
+                const updated = val.split('YouTube 串流資源 (' + vid + ')').join(resolvedYtCache[vid].title);
+                localStorage.setItem(key, updated);
+              }
+            }
+          } catch (e) {}
+        }
+      }
+    }
+
+    setInterval(autoResolveYoutubeTitles, 1500);
+
     </script>
 </body>
 </html>
