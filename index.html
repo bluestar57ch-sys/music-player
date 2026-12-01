@@ -4252,6 +4252,226 @@
         topHeader.appendChild(toggleBtn);
       }, 1050);
     });
+    // === 模組 K：本地歌曲 IndexedDB 永久儲存（重新整理後依然可正常播放） ===
+    var LP_IDB_NAME = 'LiquidPlayerLocalFilesDB';
+    var LP_IDB_STORE = 'audioFiles';
+
+    function openLocalAudioDB(cb) {
+      try {
+        var req = indexedDB.open(LP_IDB_NAME, 1);
+        req.onupgradeneeded = function(e) {
+          var db = e.target.result;
+          if (!db.objectStoreNames.contains(LP_IDB_STORE)) {
+            db.createObjectStore(LP_IDB_STORE);
+          }
+        };
+        req.onsuccess = function(e) { cb(null, e.target.result); };
+        req.onerror = function(e) { cb(e, null); };
+      } catch (err) { cb(err, null); }
+    }
+
+    function saveFileToLocalDB(file) {
+      if (!file || !file.name) return;
+      openLocalAudioDB(function(err, db) {
+        if (err || !db) return;
+        try {
+          var tx = db.transaction(LP_IDB_STORE, 'readwrite');
+          tx.objectStore(LP_IDB_STORE).put(file, file.name);
+        } catch (e) {}
+      });
+    }
+
+    function loadFileFromLocalDB(fileName, cb) {
+      if (!fileName) return cb(null);
+      openLocalAudioDB(function(err, db) {
+        if (err || !db) return cb(null);
+        try {
+          var tx = db.transaction(LP_IDB_STORE, 'readonly');
+          var req = tx.objectStore(LP_IDB_STORE).get(fileName);
+          req.onsuccess = function() { cb(req.result || null); };
+          req.onerror = function() { cb(null); };
+        } catch (e) { cb(null); }
+      });
+    }
+
+    // 1. 監聽所有檔案選擇器 (<input type="file">)，匯入時自動永久存入 IndexedDB
+    document.addEventListener('change', function(e) {
+      var inp = e.target;
+      if (inp && inp.type === 'file' && inp.files && inp.files.length > 0) {
+        Array.from(inp.files).forEach(function(f) {
+          if (f.type && f.type.indexOf('audio') === 0) {
+            saveFileToLocalDB(f);
+          }
+        });
+      }
+    }, true);
+
+    // 2. 點擊清單中的本地歌曲時，若原本的 blob 連結已失效，自動從 IndexedDB 還原檔案並播放
+    document.addEventListener('click', function(e) {
+      var row = e.target.closest('.track-item');
+      if (!row || row.querySelector('.play-now-btn') || e.target.closest('button')) return;
+
+      var titleEl = row.querySelector('div div') || row;
+      var rawTitle = (titleEl.innerText || '').split('\n').shift().trim();
+      if (!rawTitle) return;
+
+      setTimeout(function() {
+        if (typeof localMedia === 'undefined' || !localMedia) return;
+        var curSrc = localMedia.getAttribute('src') || '';
+        // 若目前沒有有效音訊或播放失敗，嘗試從永久資料庫找回同名檔案
+        if (!curSrc || localMedia.error || localMedia.paused) {
+          openLocalAudioDB(function(err, db) {
+            if (err || !db) return;
+            var tx = db.transaction(LP_IDB_STORE, 'readonly');
+            var store = tx.objectStore(LP_IDB_STORE);
+            store.getAllKeys().onsuccess = function(ev) {
+              var keys = ev.target.result || new Array();
+              var matchedKey = keys.find(function(k) {
+                return k === rawTitle || k.indexOf(rawTitle) !== -1 || rawTitle.indexOf(k.replace(/\.[^.]+$/, '')) !== -1;
+              });
+              if (matchedKey) {
+                loadFileFromLocalDB(matchedKey, function(fileBlob) {
+                  if (fileBlob) {
+                    var freshUrl = URL.createObjectURL(fileBlob);
+                    localMedia.src = freshUrl;
+                    localMedia.play().catch(function() {});
+                    if (typeof syncMediaContainerDisplay === 'function') syncMediaContainerDisplay('audio');
+                  }
+                });
+              }
+            };
+          });
+        }
+      }, 250);
+    }, false);
+    // === 模組 L：強制解除「離線本地引擎」死鎖 + 點狀態文字一鍵重置引擎 ===
+    function forceOnlineEngineReady() {
+      try {
+        if (typeof isLocalMode !== 'undefined') isLocalMode = false;
+        if (typeof isOffline !== 'undefined') isOffline = false;
+        if (typeof activeEngine !== 'undefined') activeEngine = 'youtube';
+      } catch (e) {}
+
+      // 確保 YouTube 播放器外框在 MV 模式下不被隱藏
+      if (typeof lpAudioBgMode === 'undefined' || !lpAudioBgMode) {
+        var ytWrap = document.getElementById('youtubePlayerWrap') || document.getElementById('ytPlayer');
+        if (ytWrap && ytWrap.parentElement) {
+          ytWrap.style.display = '';
+          ytWrap.parentElement.style.display = '';
+        }
+      }
+
+      document.querySelectorAll('span, div, button').forEach(function(el) {
+        if (el.children.length === 0 && (el.textContent || '').indexOf('離線本地') !== -1) {
+          el.textContent = '雙引擎就緒';
+        }
+      });
+    }
+
+    // 持續守護：只要當前是線上歌曲，絕不允許狀態被 <audio> 事件改回「離線本地引擎」
+    setInterval(function() {
+      var isOnlineTrack = (typeof currentSongMeta !== 'undefined' && (currentSongMeta.videoId || (currentSongMeta.previewUrl && currentSongMeta.previewUrl.indexOf('http') === 0)));
+      if (isOnlineTrack) {
+        forceOnlineEngineReady();
+      }
+    }, 500);
+
+    // 點擊頂部狀態文字（「離線本地引擎」或「雙引擎就緒」）時，立刻手動重置回線上雙引擎
+    document.addEventListener('click', function(e) {
+      var txt = (e.target.textContent || '').trim();
+      if (txt === '離線本地引擎' || txt === '雙引擎就緒') {
+        if (typeof resetLocalEngineBeforeOnlinePlay === 'function') resetLocalEngineBeforeOnlinePlay();
+        forceOnlineEngineReady();
+      }
+    }, true);
+    // === 模組 M：全能進度條自由拖曳跳轉（支援 YouTube 與本地/背景音訊） ===
+    var lpIsDraggingProgress = false;
+
+    function formatSecToTime(sec) {
+      if (!sec || isNaN(sec) || !isFinite(sec) || sec < 0) return '0:00';
+      var m = Math.floor(sec / 60);
+      var s = Math.floor(sec % 60);
+      return m + ':' + (s < 10 ? '0' + s : s);
+    }
+
+    function getActiveTotalDuration() {
+      if (typeof localMedia !== 'undefined' && localMedia && !localMedia.paused && isFinite(localMedia.duration) && localMedia.duration > 0) {
+        return localMedia.duration;
+      }
+      if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getDuration === 'function') {
+        var d = ytPlayer.getDuration();
+        if (d && !isNaN(d) && d > 0) return d;
+      }
+      if (typeof localMedia !== 'undefined' && localMedia && isFinite(localMedia.duration) && localMedia.duration > 0) {
+        return localMedia.duration;
+      }
+      return 0;
+    }
+
+    function seekActiveMediaToRatio(ratio) {
+      var r = Math.max(0, Math.min(1, ratio));
+      var dur = getActiveTotalDuration();
+      if (dur <= 0) return;
+      var targetSec = r * dur;
+
+      if (typeof localMedia !== 'undefined' && localMedia && localMedia.getAttribute('src') && isFinite(localMedia.duration) && localMedia.duration > 0) {
+        localMedia.currentTime = targetSec;
+      }
+      if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.seekTo === 'function') {
+        ytPlayer.seekTo(targetSec, true);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var modal = document.querySelector('.full-player-modal, #fullPlayerModal, .full-player');
+        if (!modal) return;
+        var progSlider = document.getElementById('progressSlider') || modal.querySelector('input[type="range"]');
+        if (!progSlider) return;
+
+        progSlider.addEventListener('pointerdown', function() { lpIsDraggingProgress = true; });
+        progSlider.addEventListener('touchstart', function() { lpIsDraggingProgress = true; }, { passive: true });
+
+        progSlider.addEventListener('input', function() {
+          lpIsDraggingProgress = true;
+          var maxVal = parseFloat(progSlider.max) || 100;
+          var ratio = (parseFloat(progSlider.value) || 0) / maxVal;
+          var dur = getActiveTotalDuration();
+          var curLabel = document.getElementById('fpCurrentTime') || document.getElementById('currentTime');
+          if (curLabel && dur > 0) curLabel.textContent = formatSecToTime(ratio * dur);
+        });
+
+        function commitSeek() {
+          var maxVal = parseFloat(progSlider.max) || 100;
+          var ratio = (parseFloat(progSlider.value) || 0) / maxVal;
+          seekActiveMediaToRatio(ratio);
+          setTimeout(function() { lpIsDraggingProgress = false; }, 150);
+        }
+
+        progSlider.addEventListener('change', commitSeek);
+        progSlider.addEventListener('pointerup', commitSeek);
+        progSlider.addEventListener('touchend', commitSeek);
+
+        // 未拖曳時自動平滑同步進度條位置與秒數
+        setInterval(function() {
+          if (lpIsDraggingProgress) return;
+          var dur = getActiveTotalDuration();
+          if (dur <= 0) return;
+          var cur = 0;
+          if (typeof localMedia !== 'undefined' && localMedia && !localMedia.paused && localMedia.getAttribute('src')) {
+            cur = localMedia.currentTime || 0;
+          } else if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+            cur = ytPlayer.getCurrentTime() || 0;
+          }
+          var maxVal = parseFloat(progSlider.max) || 100;
+          progSlider.value = Math.min(maxVal, (cur / dur) * maxVal);
+          var curLabel = document.getElementById('fpCurrentTime') || document.getElementById('currentTime');
+          var durLabel = document.getElementById('fpDuration') || document.getElementById('totalTime');
+          if (curLabel) curLabel.textContent = formatSecToTime(cur);
+          if (durLabel) durLabel.textContent = formatSecToTime(dur);
+        }, 400);
+      }, 1050);
+    });
 
 
     </script>
