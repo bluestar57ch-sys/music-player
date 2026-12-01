@@ -3483,7 +3483,37 @@
         });
       }, 750);
     });
-    
+        // === 讓「智慧推薦」按鈕直接呼叫左上角 ∨ 倒三角的原生收合功能 ===
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var modal = document.querySelector('.full-player-modal, #fullPlayerModal, .full-player');
+        if (!modal) return;
+        var collapseBtn = modal.querySelector('button'); // 左上角第一顆即為 ∨ 倒三角縮小鈕
+        var buttons = modal.querySelectorAll('button');
+        buttons.forEach(function(btn) {
+          var html = btn.innerHTML || '';
+          var title = (btn.title || btn.getAttribute('aria-label') || '').toLowerCase();
+          if (
+            html.indexOf('line x1="8" y1="6"') !== -1 ||
+            html.indexOf('line x1="3" y1="6"') !== -1 ||
+            title.indexOf('mix') !== -1 ||
+            title.indexOf('合輯') !== -1 ||
+            title.indexOf('推薦') !== -1
+          ) {
+            btn.onclick = function(e) {
+              e.stopPropagation();
+              if (typeof generateSmartMix === 'function') {
+                generateSmartMix(false);
+              }
+              if (collapseBtn && collapseBtn !== btn) {
+                collapseBtn.click();
+              }
+            };
+          }
+        });
+      }, 900);
+    });
+
 
 
     </script>
