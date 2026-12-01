@@ -2840,6 +2840,154 @@
     }
 
     setInterval(autoResolveYoutubeTitles, 1500);
+            // === 1. 自動去重 + 還原真實歌名 + 每首歌加上「移除」按鈕 ===
+    const resolvedYtCache = {};
+
+    function removeTrackFromBrowserStorage(targetTitle, targetVid) {
+      // 1. 從 localStorage 所有歌單陣列中移除該曲目
+      try {
+        for (let k = 0; k < localStorage.length; k++) {
+          const key = localStorage.key(k);
+          const raw = localStorage.getItem(key);
+          if (!raw || raw.charAt(0) !== '[') continue;
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            const filtered = arr.filter(function(item) {
+              if (!item) return false;
+              const str = JSON.stringify(item);
+              if (targetVid && str.indexOf(targetVid) !== -1) return false;
+              if (targetTitle && item.title === targetTitle) return false;
+              return true;
+            });
+            if (filtered.length !== arr.length) {
+              localStorage.setItem(key, JSON.stringify(filtered));
+            }
+          }
+        }
+      } catch (e) {}
+
+      // 2. 若記憶體中有全域 tracks / playlist 陣列也同步移除
+      try {
+        if (typeof tracks !== 'undefined' && Array.isArray(tracks)) {
+          for (let i = tracks.length - 1; i >= 0; i--) {
+            const t = tracks[i];
+            const tStr = JSON.stringify(t || {});
+            if ((targetVid && tStr.indexOf(targetVid) !== -1) || (targetTitle && t && t.title === targetTitle)) {
+              tracks.splice(i, 1);
+            }
+          }
+        }
+      } catch (e) {}
+
+      // 3. 嘗試清理本地歌曲 IndexedDB 快取（若有使用）
+      try {
+        if (window.indexedDB && indexedDB.databases) {
+          indexedDB.databases().then(function(dbs) {
+            dbs.forEach(function(dbInfo) {
+              if (!dbInfo.name) return;
+              const req = indexedDB.open(dbInfo.name);
+              req.onsuccess = function(ev) {
+                const db = ev.target.result;
+                Array.from(db.objectStoreNames).forEach(function(storeName) {
+                  try {
+                    const tx = db.transaction(storeName, 'readwrite');
+                    const store = tx.objectStore(storeName);
+                    store.openCursor().onsuccess = function(cEv) {
+                      const cursor = cEv.target.result;
+                      if (cursor) {
+                        const valStr = JSON.stringify(cursor.value || {});
+                        if ((targetTitle && valStr.indexOf(targetTitle) !== -1) || (targetVid && valStr.indexOf(targetVid) !== -1)) {
+                          cursor.delete();
+                        }
+                        cursor.continue();
+                      }
+                    };
+                  } catch (err) {}
+                });
+              };
+            });
+          });
+        }
+      } catch (e) {}
+    }
+
+    async function maintainPlaylistCleanAndLabeled() {
+      const container = document.getElementById('playlistContainer');
+      if (!container) return;
+
+      const rows = Array.from(container.children);
+      const seenKeys = {};
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const text = row.innerText || '';
+        const html = row.innerHTML || '';
+
+        // 抓出 YouTube 11碼 ID
+        const match = text.match(/YouTube 串流資源 \(([a-zA-Z0-9_-]{11})\)/) || html.match(/([a-zA-Z0-9_-]{11})/);
+        const vid = (match && match[1]) ? match[1] : '';
+
+        // 如果有 YouTube ID，用 oEmbed 抓真實歌名與作者
+        if (vid && text.indexOf('YouTube 串流資源') !== -1) {
+          if (!resolvedYtCache[vid]) {
+            try {
+              const oembedUrl = ['https://', 'www.youtube', '.com/oembed?url=https://youtube.com', vid, '&format=json'].join('');
+              const res = await fetch(oembedUrl);
+              if (res.ok) {
+                const info = await res.json();
+                resolvedYtCache[vid] = {
+                  title: info.title || ('YouTube 歌曲 (' + vid + ')'),
+                  author: info.author_name || 'YouTube 音樂'
+                };
+              }
+            } catch (e) {}
+          }
+
+          if (resolvedYtCache[vid]) {
+            const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null, false);
+            let node;
+            while ((node = walker.nextNode())) {
+              if (node.nodeValue.indexOf('YouTube 串流資源 (' + vid + ')') !== -1) {
+                node.nodeValue = resolvedYtCache[vid].title;
+              } else if (node.nodeValue.trim() === 'YouTube 線上資源') {
+                node.nodeValue = resolvedYtCache[vid].author;
+              }
+            }
+          }
+        }
+
+        // 產生唯一識別碼，自動隱藏重複出現的第 2 筆以上項目
+        const titleEl = row.querySelector('div div') || row;
+        const cleanTitle = (titleEl.innerText || '').split('\n')[0].trim();
+        const dedupKey = vid ? ('yt_' + vid) : ('title_' + cleanTitle);
+
+        if (cleanTitle && cleanTitle !== '播放' && dedupKey.length > 6) {
+          if (seenKeys[dedupKey]) {
+            row.remove();
+            continue;
+          }
+          seenKeys[dedupKey] = true;
+        }
+
+        // 為每一列加上「移除（✕）」玻璃小按鈕（不重複添加）
+        if (!row.querySelector('.row-del-btn') && row.querySelector('button') === null) {
+          const delBtn = document.createElement('button');
+          delBtn.className = 'row-del-btn';
+          delBtn.title = '從瀏覽器移除此歌曲';
+          delBtn.innerHTML = '✕';
+          delBtn.style.cssText = 'margin-left:8px; width:28px; height:28px; border-radius:50%; border:1px solid rgba(255,255,255,0.3); background:rgba(255,70,70,0.25); color:#fff; font-size:12px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;';
+          delBtn.onclick = function(e) {
+            e.stopPropagation();
+            removeTrackFromBrowserStorage(cleanTitle, vid);
+            row.remove();
+          };
+          row.appendChild(delBtn);
+        }
+      }
+    }
+
+    setInterval(maintainPlaylistCleanAndLabeled, 1200);
+
 
     </script>
 </body>
