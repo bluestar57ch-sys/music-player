@@ -3133,6 +3133,125 @@
     window.addEventListener('DOMContentLoaded', function() {
       setTimeout(renderSearchHistoryBar, 500);
     });
+    // === 模組 B：獨立播放紀錄 + 主頁根據播放紀錄智慧推薦 ===
+    function recordPlayHistory(meta) {
+      if (!meta || !meta.title) return;
+      var hist = LP_STORE.get('lp_play_history', []);
+      hist = hist.filter(function(x) {
+        if (meta.videoId && x.videoId === meta.videoId) return false;
+        return x.title !== meta.title;
+      });
+      var ytThumb = meta.videoId ? ('https://ytimg.com' + meta.videoId + '/mqdefault.jpg') : '';
+      hist.unshift({
+        type: meta.videoId ? 'youtube' : 'stream',
+        videoId: meta.videoId || '',
+        previewUrl: meta.previewUrl || '',
+        title: meta.title,
+        artist: meta.artist || 'YouTube 音樂',
+        thumb: meta.thumb || ytThumb
+      });
+      LP_STORE.set('lp_play_history', hist.slice(0, 50));
+    }
+
+    var hookMetaHist = window.applyRealSongMeta;
+    window.applyRealSongMeta = function(title, artist, thumb, videoId, previewUrl) {
+      if (typeof hookMetaHist === 'function') {
+        hookMetaHist(title, artist, thumb, videoId, previewUrl);
+      }
+      recordPlayHistory({
+        title: title,
+        artist: artist,
+        thumb: thumb,
+        videoId: videoId,
+        previewUrl: previewUrl
+      });
+    };
+
+    async function renderPersonalizedHome() {
+      var container = document.getElementById('playlistContainer');
+      var headerTitle = document.getElementById('listHeaderTitle');
+      var hist = LP_STORE.get('lp_play_history', []);
+      var latest = hist.length > 0 ? hist.slice(0, 1).shift() : null;
+      var seed = (latest && latest.artist && latest.artist !== 'YouTube 音樂')
+        ? latest.artist
+        : (latest ? latest.title : '華語流行精選');
+
+      if (headerTitle) {
+        headerTitle.innerHTML = latest
+          ? ('為你推薦 <span style="font-size:12px;opacity:0.75;">(依據：' + seed + ')</span>')
+          : '主頁推薦';
+      }
+      if (container) {
+        container.innerHTML = '<div style="text-align:center;padding:24px;opacity:0.8;">正在根據你的播放紀錄挑選歌曲...</div>';
+      }
+      try {
+        var res = await fetch('/api/search?q=' + encodeURIComponent(seed));
+        if (res.ok) {
+          var data = await res.json();
+          if (data.items && data.items.length > 0 && typeof renderOnlineSearchResults === 'function') {
+            renderOnlineSearchResults(data.items, seed);
+            if (headerTitle && latest) {
+              headerTitle.innerHTML = '為你推薦 <span style="font-size:12px;opacity:0.75;">(依據：' + seed + ')</span>';
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    function renderPlayHistoryTab() {
+      var container = document.getElementById('playlistContainer');
+      var headerTitle = document.getElementById('listHeaderTitle');
+      var hist = LP_STORE.get('lp_play_history', []);
+      if (headerTitle) headerTitle.textContent = '播放紀錄 (' + hist.length + ')';
+      if (!container) return;
+
+      if (hist.length === 0) {
+        container.innerHTML = '<div style="text-align:center;padding:28px;opacity:0.75;">尚無播放紀錄，播放歌曲後會自動記錄在這裡！</div>';
+        return;
+      }
+
+      if (typeof renderOnlineSearchResults === 'function') {
+        renderOnlineSearchResults(hist, '播放紀錄');
+      }
+      var topBar = document.createElement('div');
+      topBar.style.cssText = 'display:flex;justify-content:flex-end;margin-bottom:8px;';
+      topBar.innerHTML = '<button id="clearPlayHistBtn" class="capsule-pill" style="font-size:12px;padding:5px 12px;background:rgba(255,80,80,0.25);">清空播放紀錄</button>';
+      container.insertAdjacentElement('afterbegin', topBar);
+
+      document.getElementById('clearPlayHistBtn').onclick = function() {
+        LP_STORE.set('lp_play_history', []);
+        renderPlayHistoryTab();
+      };
+    }
+
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var headerTitle = document.getElementById('listHeaderTitle');
+        if (headerTitle && headerTitle.parentElement && !document.getElementById('quickHistoryBtn')) {
+          var qBtn = document.createElement('button');
+          qBtn.id = 'quickHistoryBtn';
+          qBtn.className = 'capsule-pill';
+          qBtn.textContent = '🕒 播放紀錄';
+          qBtn.style.cssText = 'margin-left:8px;font-size:12px;padding:4px 10px;';
+          qBtn.onclick = function() { renderPlayHistoryTab(); };
+          headerTitle.parentElement.appendChild(qBtn);
+        }
+        document.querySelectorAll('button, .capsule-pill').forEach(function(btn) {
+          var txt = (btn.textContent || '').trim();
+          if (txt === '首頁' || txt === '推薦' || txt === '為你推薦') {
+            btn.addEventListener('click', function(e) {
+              e.stopPropagation();
+              renderPersonalizedHome();
+            }, true);
+          } else if (txt === '播放紀錄' || txt === '觀看紀錄' || txt === '歷史紀錄') {
+            btn.addEventListener('click', function(e) {
+              e.stopPropagation();
+              renderPlayHistoryTab();
+            }, true);
+          }
+        });
+      }, 650);
+    });
 
 
     </script>
