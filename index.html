@@ -4049,6 +4049,95 @@
       }, 950);
     });
 
+    // === 模組 H：YouTube 背景播放守護 + 鎖屏/通知欄媒體控制 (Media Session) ===
+    var lpUserPaused = false;
+
+    // 1. 防止網頁切換到背景時觸發隱藏暫停偵測
+    try {
+      Object.defineProperty(document, 'hidden', { get: function() { return false; } });
+      Object.defineProperty(document, 'visibilityState', { get: function() { return 'visible'; } });
+    } catch (e) {}
+
+    window.addEventListener('visibilitychange', function(e) {
+      e.stopImmediatePropagation();
+    }, true);
+
+    // 2. 更新手機鎖定畫面與通知欄的音樂控制卡片
+    function syncSystemMediaSession() {
+      if (!('mediaSession' in navigator)) return;
+      var title = (typeof currentSongMeta !== 'undefined' && currentSongMeta.title)
+        ? currentSongMeta.title
+        : (document.getElementById('fpTitle') ? document.getElementById('fpTitle').textContent : '音樂播放中');
+      var artist = (typeof currentSongMeta !== 'undefined' && currentSongMeta.artist)
+        ? currentSongMeta.artist
+        : 'Liquid Player';
+      var artUrl = (typeof currentSongMeta !== 'undefined' && currentSongMeta.thumb)
+        ? currentSongMeta.thumb
+        : ((typeof currentSongMeta !== 'undefined' && currentSongMeta.videoId)
+            ? ('https://ytimg.com' + currentSongMeta.videoId + '/hqdefault.jpg')
+            : '');
+
+      try {
+        var artList = artUrl ? new Array({ src: artUrl, sizes: '512x512', type: 'image/jpeg' }) : new Array();
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: title,
+          artist: artist,
+          album: '我的專屬音樂庫',
+          artwork: artList
+        });
+
+        navigator.mediaSession.setActionHandler('play', function() {
+          lpUserPaused = false;
+          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.playVideo === 'function') {
+            ytPlayer.playVideo();
+          } else if (typeof localMedia !== 'undefined' && localMedia) {
+            localMedia.play().catch(function() {});
+          }
+        });
+
+        navigator.mediaSession.setActionHandler('pause', function() {
+          lpUserPaused = true;
+          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+            ytPlayer.pauseVideo();
+          } else if (typeof localMedia !== 'undefined' && localMedia) {
+            localMedia.pause();
+          }
+        });
+
+        navigator.mediaSession.setActionHandler('nexttrack', function() {
+          lpUserPaused = false;
+          if (typeof handleTrackEndedBehavior === 'function') handleTrackEndedBehavior();
+        });
+      } catch (e) {}
+    }
+
+    // 3. 監聽手動暫停按鈕，並啟動背景防中斷自動續播守護
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var playPauseBtns = document.querySelectorAll('#playPauseBtn, #fpPlayPauseBtn, .play-pause-btn');
+        playPauseBtns.forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            setTimeout(function() {
+              if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+                lpUserPaused = (ytPlayer.getPlayerState() === 2);
+              }
+            }, 250);
+          }, false);
+        });
+
+        // 每 600ms 檢查一次：若非使用者手動按暫停，卻被系統在背景強制暫停，立刻自動恢復播放
+        setInterval(function() {
+          syncSystemMediaSession();
+          if (lpUserPaused) return;
+          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+            var state = ytPlayer.getPlayerState();
+            if (state === 2) {
+              ytPlayer.playVideo();
+            }
+          }
+        }, 600);
+      }, 1000);
+    });
 
 
     </script>
