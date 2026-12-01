@@ -1111,6 +1111,17 @@
       transform: translate(-50%, 50%);
       pointer-events: none;
     }
+    /* === 解除上一首/下一首按鈕點擊後黏住紫色焦點狀態 === */
+    .full-player-modal button:focus,
+    .full-player-modal button:hover {
+      outline: none !important;
+      background: rgba(255, 255, 255, 0.14) !important;
+      box-shadow: none !important;
+    }
+    .full-player-modal button:active {
+      background: rgba(139, 92, 246, 0.5) !important;
+      transform: scale(0.94);
+    }
 
     </style>
 </head>
@@ -4481,6 +4492,63 @@
     document.addEventListener('click', function(e) {
       if (e.target.closest('.play-now-btn')) {
         autoSwitchToOnlineDualEngine();
+      }
+    }, true);
+    // === 模組 P：自動抓回真實歌名/歌手 + 上下首按鈕按完立刻變回玻璃 ===
+    function syncRealTitleFromYtPlayer() {
+      var fpTitle = document.getElementById('fpTitle');
+      var fpArtist = document.getElementById('fpArtist');
+      var miniTitle = document.getElementById('miniTitle');
+      var miniArtist = document.getElementById('miniArtist');
+      if (!fpTitle) return;
+
+      var curText = (fpTitle.textContent || '').trim();
+      var match = curText.match(/YouTube 串流資源 \(([a-zA-Z0-9_-]{11})\)/);
+      var vid = (match && match.length > 1) ? match.pop() : (currentSongMeta ? currentSongMeta.videoId : '');
+
+      // 1. 優先從 YouTube 播放器原生 API 讀取真實歌名與歌手
+      if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getVideoData === 'function') {
+        var vData = ytPlayer.getVideoData();
+        if (vData && vData.title && vData.title.indexOf('YouTube') === -1) {
+          var realTitle = vData.title;
+          var realArtist = (vData.author || 'YouTube 音樂').replace(/\s*-\s*Topic$/i, '').replace(/\s*-\s*主題$/i, '');
+          if (vid) {
+            var cache = LP_STORE.get('lp_vid_title_cache', {});
+            cache[vid] = { title: realTitle, artist: realArtist };
+            LP_STORE.set('lp_vid_title_cache', cache);
+          }
+          if (typeof currentSongMeta !== 'undefined') {
+            currentSongMeta.title = realTitle;
+            currentSongMeta.artist = realArtist;
+            if (vid) currentSongMeta.videoId = vid;
+          }
+          fpTitle.textContent = realTitle;
+          if (fpArtist) fpArtist.textContent = realArtist;
+          if (miniTitle) miniTitle.textContent = realTitle;
+          if (miniArtist) miniArtist.textContent = realArtist;
+          return;
+        }
+      }
+
+      // 2. 若播放器尚未回傳，從本地永久歌名快取還原
+      if (vid) {
+        var savedCache = LP_STORE.get('lp_vid_title_cache', {});
+        if (savedCache[vid] && savedCache[vid].title) {
+          fpTitle.textContent = savedCache[vid].title;
+          if (fpArtist) fpArtist.textContent = savedCache[vid].artist;
+          if (miniTitle) miniTitle.textContent = savedCache[vid].title;
+          if (miniArtist) miniArtist.textContent = savedCache[vid].artist;
+        }
+      }
+    }
+
+    setInterval(syncRealTitleFromYtPlayer, 700);
+
+    // 點完上一首/下一首或任何控制鈕後，立刻 blur() 取消焦點讓它變回玻璃
+    document.addEventListener('click', function(e) {
+      var btn = e.target.closest('.full-player-modal button');
+      if (btn) {
+        setTimeout(function() { btn.blur(); }, 120);
       }
     }, true);
 
