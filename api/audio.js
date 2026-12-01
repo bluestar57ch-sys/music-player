@@ -6,33 +6,59 @@ module.exports = async function handler(req, res) {
   const id = (req.query.id || '').trim();
   if (!id) return res.status(400).json({ error: 'missing id' });
 
-  const nodes = new Array(
-    ['https://', 'pipedapi.', 'kavin', '.rocks'].join(''),
-    ['https://', 'api.piped.', 'private', '.coffee'].join(''),
-    ['https://', 'pipedapi.', 'adminforge', '.de'].join('')
+  // 1. 優先向 Invidious 節點取得純音訊串流 (m4a / webm)
+  const invNodes = new Array(
+    ['https://', 'inv.', 'nadeko', '.net'].join(''),
+    ['https://', 'invidious.', 'nerdvpn', '.de'].join(''),
+    ['https://', 'yt.', 'artemislena', '.eu'].join('')
   );
 
-  for (var i = 0; i < nodes.length; i++) {
+  for (var i = 0; i < invNodes.length; i++) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(function() { controller.abort(); }, 5000);
-      const r = await fetch(nodes[i] + '/streams/' + encodeURIComponent(id), { signal: controller.signal });
+      const timer = setTimeout(function() { controller.abort(); }, 4500);
+      const r = await fetch(invNodes[i] + '/api/v1/videos/' + encodeURIComponent(id), { signal: controller.signal });
       clearTimeout(timer);
       if (r.ok) {
         const data = await r.json();
-        const streams = (data && data.audioStreams) ? data.audioStreams : new Array();
-        var best = null;
-        for (var j = 0; j < streams.length; j++) {
-          if (streams[j].url && (!best || (streams[j].bitrate || 0) > (best.bitrate || 0))) {
-            best = streams[j];
+        const formats = (data && data.adaptiveFormats) ? data.adaptiveFormats : new Array();
+        var bestAudio = null;
+        for (var j = 0; j < formats.length; j++) {
+          var f = formats[j];
+          if (f && f.url && f.type && f.type.indexOf('audio/') === 0) {
+            if (!bestAudio || (parseInt(f.bitrate, 10) || 0) > (parseInt(bestAudio.bitrate, 10) || 0)) {
+              bestAudio = f;
+            }
           }
         }
-        if (best && best.url) {
-          return res.status(200).json({ audioUrl: best.url, title: data.title || '', artist: data.uploader || '' });
+        if (bestAudio && bestAudio.url) {
+          return res.status(200).json({ audioUrl: bestAudio.url, source: 'invidious' });
         }
       }
     } catch (e) {}
   }
 
-  return res.status(200).json({ audioUrl: '' });
+  // 2. 備援：Piped 節點
+  const pipedNodes = new Array(
+    ['https://', 'pipedapi.', 'kavin', '.rocks'].join(''),
+    ['https://', 'api.piped.', 'private', '.coffee'].join('')
+  );
+
+  for (var k = 0; k < pipedNodes.length; k++) {
+    try {
+      const c2 = new AbortController();
+      const t2 = setTimeout(function() { c2.abort(); }, 4500);
+      const r2 = await fetch(pipedNodes[k] + '/streams/' + encodeURIComponent(id), { signal: c2.signal });
+      clearTimeout(t2);
+      if (r2.ok) {
+        const d2 = await r2.json();
+        const streams = (d2 && d2.audioStreams) ? d2.audioStreams : new Array();
+        if (streams.length > 0 && streams[0].url) {
+          return res.status(200).json({ audioUrl: streams[0].url, source: 'piped' });
+        }
+      }
+    } catch (e) {}
+  }
+
+  return res.status(200).json({ audioUrl: '', source: 'none' });
 };
