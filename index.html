@@ -841,6 +841,35 @@
       font-size: 11px;
       letter-spacing: -1px;
     }
+    /* === 修復 YouTube 與本地影片播放畫面完整顯示 === */
+    .fp-media-container {
+      position: relative;
+      overflow: hidden !important;
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      max-width: 560px;
+      border-radius: 18px;
+    }
+    #ytPlayerContainer,
+    #ytPlayer,
+    #ytPlayerContainer iframe,
+    #localVideoPlayer {
+      width: 100% !important;
+      height: 100% !important;
+      border: none !important;
+      border-radius: 18px;
+      object-fit: contain;
+      background: #000;
+    }
+    /* 線上搜尋結果卡片小圖 */
+    .yt-search-thumb {
+      width: 52px;
+      height: 38px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
 
 
     </style>
@@ -2310,6 +2339,157 @@
     window.addEventListener('DOMContentLoaded', () => {
       setTimeout(initDragTagBlocks, 150);
     });
+    // === 線上關鍵字搜尋歌名引擎 (免 API Key 多節點備援) + 影片畫面自動切換 ===
+    const SEARCH_NODES = [
+      'https://kavin.rocks',
+      'https://tokhmi.xyz',
+      'https://moomoo.me',
+      'https://private.coffee'
+    ];
+
+    async function searchYoutubeByKeyword(keyword) {
+      const container = document.getElementById('playlistContainer');
+      const headerTitle = document.getElementById('listHeaderTitle');
+      if (headerTitle) headerTitle.textContent = `搜尋：「${keyword}」`;
+      if (container) {
+        container.innerHTML = `<div style="text-align:center; padding:30px; opacity:0.8;">正在搜尋「${keyword}」...</div>`;
+      }
+
+      for (const node of SEARCH_NODES) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 5000);
+          const res = await fetch(`${node}/search?q=${encodeURIComponent(keyword)}&filter=music_songs`, {
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          if (!res.ok) continue;
+          const data = await res.json();
+          const items = (data.items || []).filter(item => item.url && item.url.includes('v='));
+          if (items.length > 0) {
+            renderOnlineSearchResults(items, keyword);
+            return;
+          }
+        } catch (e) {}
+      }
+
+      // 若公開搜尋節點暫時受網路限制（如學校網路阻擋），提供一鍵跳轉或貼網址引導
+      if (container) {
+        container.innerHTML = `
+          <div style="text-align:center; padding:24px; opacity:0.9;">
+            <p style="margin-bottom:12px;">目前網路環境無法連線公開搜尋節點，請直接貼上 YouTube 影片網址播放，或點下方開啟 YouTube 複製連結：</p>
+            <a href="https://youtube.com{encodeURIComponent(keyword)}" target="_blank" class="capsule-pill" style="display:inline-flex; text-decoration:none; color:#fff; padding:8px 16px;">前往 YouTube 搜尋「${keyword}」</a>
+          </div>
+        `;
+      }
+    }
+
+    function renderOnlineSearchResults(items, keyword) {
+      const container = document.getElementById('playlistContainer');
+      const badge = document.getElementById('trackCountBadge');
+      if (!container) return;
+      if (badge) badge.textContent = `(${items.length} 筆結果)`;
+      container.innerHTML = '';
+
+      items.slice(0, 20).forEach(item => {
+        const videoIdMatch = item.url.match(/[?&]v=([^&]+)/);
+        const videoId = videoIdMatch ? videoIdMatch[1] : '';
+        if (!videoId) return;
+
+        const title = item.title || '未知曲目';
+        const artist = item.uploaderName || 'YouTube 頻道';
+        const thumb = item.thumbnail || `https://ytimg.com{videoId}/mqdefault.jpg`;
+
+        const div = document.createElement('div');
+        div.className = 'track-item';
+        div.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; border-radius:14px; margin-bottom:8px; cursor:pointer;';
+        div.innerHTML = `
+          <div style="display:flex; align-items:center; gap:12px; overflow:hidden; flex:1;">
+            <img src="${thumb}" class="yt-search-thumb" alt="">
+            <div style="overflow:hidden;">
+              <div style="font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${title}</div>
+              <div style="font-size:12px; opacity:0.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${artist}</div>
+            </div>
+          </div>
+          <button class="capsule-pill" style="padding:6px 12px; font-size:12px; flex-shrink:0;">播放</button>
+        `;
+
+        div.onclick = () => {
+          const ytUrl = `https://youtube.com{videoId}`;
+          const searchInput = document.getElementById('searchInput');
+          if (searchInput) searchInput.value = ytUrl;
+          if (typeof origHandleSearchOrYoutube === 'function') {
+            origHandleSearchOrYoutube(true);
+          }
+          syncMediaContainerDisplay('youtube');
+        };
+
+        container.appendChild(div);
+      });
+    }
+
+    // 自動切換顯示 YouTube 影片 / 本地影片 / 靜態耳機封面
+    function syncMediaContainerDisplay(mode) {
+      const cover = document.getElementById('coverArtDisplay');
+      const localVid = document.getElementById('localVideoPlayer');
+      const ytBox = document.getElementById('ytPlayerContainer');
+      if (!cover || !localVid || !ytBox) return;
+
+      if (mode === 'youtube') {
+        cover.style.display = 'none';
+        localVid.style.display = 'none';
+        ytBox.style.display = 'block';
+      } else if (mode === 'local-video') {
+        cover.style.display = 'none';
+        ytBox.style.display = 'none';
+        localVid.style.display = 'block';
+      } else {
+        ytBox.style.display = 'none';
+        localVid.style.display = 'none';
+        cover.style.display = 'flex';
+      }
+    }
+
+    // 接管搜尋框：如果是網址就交給原程式直接播放；如果是歌名關鍵字就啟動線上搜尋
+    const origHandleSearchOrYoutube = window.handleSearchOrYoutube;
+    window.handleSearchOrYoutube = function(isEnterOrClick = false) {
+      const input = document.getElementById('searchInput');
+      if (!input) return;
+      const val = input.value.trim();
+
+      if (!val) {
+        if (typeof origHandleSearchOrYoutube === 'function') origHandleSearchOrYoutube(isEnterOrClick);
+        return;
+      }
+
+      const isUrl = /^(https?:\/\/|www\.|youtu\.be\/|youtube\.com\/)/i.test(val);
+      if (isUrl) {
+        if (typeof origHandleSearchOrYoutube === 'function') origHandleSearchOrYoutube(isEnterOrClick);
+        syncMediaContainerDisplay('youtube');
+      } else {
+        // 先過濾本地清單，若按下 Enter 或點擊放大鏡則執行線上歌名搜尋
+        if (typeof origHandleSearchOrYoutube === 'function') origHandleSearchOrYoutube(false);
+        if (isEnterOrClick) {
+          searchYoutubeByKeyword(val);
+        }
+      }
+    };
+
+    // 監聽播放狀態，自動確保影片框正確顯現
+    const origPlayTrack = window.playTrack;
+    if (typeof origPlayTrack === 'function') {
+      window.playTrack = function(index) {
+        origPlayTrack(index);
+        try {
+          const track = (typeof tracks !== 'undefined' && tracks[index]) ? tracks[index] : null;
+          if (track) {
+            if (track.source === 'youtube') syncMediaContainerDisplay('youtube');
+            else if (track.type && track.type.startsWith('video/')) syncMediaContainerDisplay('local-video');
+            else syncMediaContainerDisplay('audio');
+          }
+        } catch (e) {}
+      };
+    }
 
     </script>
 </body>
