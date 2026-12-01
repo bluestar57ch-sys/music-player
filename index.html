@@ -2931,7 +2931,8 @@
         if (vid && text.indexOf('YouTube 串流資源') !== -1) {
           if (!resolvedYtCache[vid]) {
             try {
-              const oembedUrl = ['https://', 'www.youtube', '.com/oembed?url=https://youtube.com', vid, '&format=json'].join('');
+              const oembedUrl = ['https://', 'noembed', '.com/embed?url=https://youtube.com', vid].join('');
+
               const res = await fetch(oembedUrl);
               if (res.ok) {
                 const info = await res.json();
