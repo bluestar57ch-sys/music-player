@@ -3929,6 +3929,125 @@
         });
       }, 950);
     });
+    // === 模組 G：隨機播放（開/關） + 循環播放（單曲循環 -> 清單循環 -> 關閉） ===
+    var lpShuffleOn = false;
+    var lpRepeatMode = 0; // 0: 關閉, 1: 單曲循環, 2: 清單循環
+
+    function updateShuffleRepeatUI(shufBtn, repBtn) {
+      if (shufBtn) {
+        shufBtn.style.background = lpShuffleOn ? 'rgba(59,130,246,0.45)' : '';
+        shufBtn.style.borderColor = lpShuffleOn ? '#60a5fa' : '';
+        shufBtn.style.boxShadow = lpShuffleOn ? '0 0 12px rgba(59,130,246,0.6)' : '';
+        shufBtn.title = lpShuffleOn ? '隨機播放：開啟' : '隨機播放：關閉';
+      }
+      if (repBtn) {
+        var isOn = lpRepeatMode > 0;
+        repBtn.style.background = isOn ? 'rgba(59,130,246,0.45)' : '';
+        repBtn.style.borderColor = isOn ? '#60a5fa' : '';
+        repBtn.style.boxShadow = isOn ? '0 0 12px rgba(59,130,246,0.6)' : '';
+        repBtn.style.position = 'relative';
+
+        var badge = repBtn.querySelector('.rep-one-badge');
+        if (lpRepeatMode === 1) {
+          if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'rep-one-badge';
+            badge.textContent = '1';
+            badge.style.cssText = 'position:absolute;top:-3px;right:-3px;width:15px;height:15px;border-radius:50%;background:#3b82f6;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;';
+            repBtn.appendChild(badge);
+          }
+          repBtn.title = '循環模式：單曲循環';
+        } else {
+          if (badge) badge.remove();
+          repBtn.title = lpRepeatMode === 2 ? '循環模式：播放清單循環' : '循環模式：關閉';
+        }
+      }
+    }
+
+    function handleTrackEndedBehavior() {
+      // 1. 單曲循環：直接重播同一首
+      if (lpRepeatMode === 1) {
+        if (typeof localMedia !== 'undefined' && localMedia && localMedia.src) {
+          localMedia.currentTime = 0;
+          localMedia.play().catch(function() {});
+        } else if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.seekTo === 'function') {
+          ytPlayer.seekTo(0);
+          ytPlayer.playVideo();
+        }
+        return;
+      }
+
+      // 2. 取得目前播放佇列（優先用智慧合輯，否則用播放紀錄或清單）
+      var queue = (typeof smartMixQueue !== 'undefined' && smartMixQueue.length > 0)
+        ? smartMixQueue
+        : LP_STORE.get('lp_play_history', []);
+      if (!queue || queue.length === 0) return;
+
+      var curIdx = typeof smartMixIndex === 'number' ? smartMixIndex : 0;
+      var nextIdx = curIdx + 1;
+
+      if (lpShuffleOn) {
+        nextIdx = Math.floor(Math.random() * queue.length);
+      } else if (nextIdx >= queue.length) {
+        if (lpRepeatMode === 2) {
+          nextIdx = 0; // 清單循環：回到第一首
+        } else {
+          return; // 循環關閉：播完最後一首停止
+        }
+      }
+
+      if (typeof playSmartMixAt === 'function') {
+        smartMixQueue = queue;
+        playSmartMixAt(nextIdx);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var modal = document.querySelector('.full-player-modal, #fullPlayerModal, .full-player');
+        if (!modal) return;
+        var shufBtn = null;
+        var repBtn = null;
+
+        modal.querySelectorAll('button').forEach(function(btn) {
+          var html = btn.innerHTML || '';
+          var t = (btn.title || btn.getAttribute('aria-label') || '').toLowerCase();
+          if (html.indexOf('16 3 21 3 21 8') !== -1 || t.indexOf('shuffle') !== -1 || t.indexOf('隨機') !== -1) {
+            shufBtn = btn;
+          }
+          if (html.indexOf('17 1 21 5 17 9') !== -1 || t.indexOf('repeat') !== -1 || t.indexOf('循環') !== -1) {
+            repBtn = btn;
+          }
+        });
+
+        if (shufBtn) {
+          shufBtn.onclick = function(e) {
+            e.stopPropagation();
+            lpShuffleOn = !lpShuffleOn;
+            updateShuffleRepeatUI(shufBtn, repBtn);
+          };
+        }
+        if (repBtn) {
+          repBtn.onclick = function(e) {
+            e.stopPropagation();
+            lpRepeatMode = (lpRepeatMode + 1) % 3; // 0 -> 1 -> 2 -> 0
+            updateShuffleRepeatUI(shufBtn, repBtn);
+          };
+        }
+        updateShuffleRepeatUI(shufBtn, repBtn);
+
+        if (typeof localMedia !== 'undefined' && localMedia) {
+          localMedia.addEventListener('ended', handleTrackEndedBehavior);
+        }
+        setInterval(function() {
+          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+            if (ytPlayer.getPlayerState() === 0) {
+              handleTrackEndedBehavior();
+            }
+          }
+        }, 1200);
+      }, 950);
+    });
 
 
 
