@@ -1038,6 +1038,79 @@
       border-color: #60a5fa;
       box-shadow: 0 4px 14px rgba(59, 130, 246, 0.45);
     }
+    /* === 升級版：可橫向滑動 + 清晰上下軌道線的 9 段等化器 === */
+    .sam-eq-card {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 20px;
+      padding: 16px 8px 14px 8px;
+      margin: 10px 0 14px 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .sam-eq-sliders {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-width: 460px;
+      padding: 0 8px;
+      gap: 6px;
+    }
+    .sam-eq-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 44px;
+      flex-shrink: 0;
+      gap: 8px;
+      user-select: none;
+    }
+    .sam-eq-val, .sam-eq-freq {
+      font-size: 12px;
+      opacity: 0.9;
+      font-variant-numeric: tabular-nums;
+    }
+    .sam-eq-vtrack {
+      position: relative;
+      width: 32px;
+      height: 130px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: pointer;
+    }
+    .sam-eq-vline {
+      position: relative;
+      width: 4px;
+      height: 120px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.28);
+      overflow: visible;
+    }
+    .sam-eq-vfill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      border-radius: 999px;
+      background: #3b82f6;
+      pointer-events: none;
+    }
+    .sam-eq-vthumb {
+      position: absolute;
+      left: 50%;
+      bottom: 50%;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #0f172a;
+      border: 2.5px solid #3b82f6;
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.75);
+      transform: translate(-50%, 50%);
+      pointer-events: none;
+    }
 
     </style>
 </head>
@@ -3763,6 +3836,98 @@
         buildSamsungEqUI();
         initVolumeMemory();
       }, 800);
+    });
+    // === 升級版觸控垂直軌道等化器互動引擎 ===
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var box = document.getElementById('samEqContainer');
+        if (!box) return;
+        var saved = LP_STORE.get('lp_sam_eq', {
+          preset: '平衡',
+          vals: new Array(0, 0, 0, 0, 0, 0, 0, 0, 0)
+        });
+
+        var colsHtml = '';
+        for (var i = 0; i < 9; i++) {
+          var v = (saved.vals && typeof saved.vals[i] === 'number') ? saved.vals[i] : 0;
+          var pct = Math.round(((v + 12) / 24) * 100);
+          colsHtml += '<div class="sam-eq-col">' +
+            '<span class="sam-eq-val" id="samEqVal_' + i + '">' + v + '</span>' +
+            '<div class="sam-eq-vtrack" data-idx="' + i + '" data-val="' + v + '">' +
+              '<div class="sam-eq-vline">' +
+                '<div class="sam-eq-vfill" id="samEqFill_' + i + '" style="height:' + pct + '%;"></div>' +
+                '<div class="sam-eq-vthumb" id="samEqThumb_' + i + '" style="bottom:' + pct + '%;"></div>' +
+              '</div>' +
+            '</div>' +
+            '<span class="sam-eq-freq">' + SAM_EQ_LABELS[i] + '</span>' +
+          '</div>';
+        }
+
+        var slidersWrap = box.querySelector('.sam-eq-sliders');
+        if (slidersWrap) slidersWrap.innerHTML = colsHtml;
+
+        function updateAllVTracks(vals, presetName) {
+          vals.forEach(function(val, idx) {
+            var p = Math.round(((val + 12) / 24) * 100);
+            var trk = box.querySelector('.sam-eq-vtrack[data-idx="' + idx + '"]');
+            var lbl = document.getElementById('samEqVal_' + idx);
+            var fill = document.getElementById('samEqFill_' + idx);
+            var thumb = document.getElementById('samEqThumb_' + idx);
+            if (trk) trk.setAttribute('data-val', val);
+            if (lbl) lbl.textContent = val;
+            if (fill) fill.style.height = p + '%';
+            if (thumb) thumb.style.bottom = p + '%';
+          });
+          box.querySelectorAll('.sam-eq-pill').forEach(function(btn) {
+            btn.classList.toggle('active', btn.getAttribute('data-preset') === presetName);
+          });
+          var descEl = document.getElementById('samEqDesc');
+          if (descEl && SAM_EQ_PRESETS[presetName]) {
+            descEl.textContent = SAM_EQ_PRESETS[presetName].desc;
+          }
+          if (typeof applyEqGains === 'function') applyEqGains(vals);
+          LP_STORE.set('lp_sam_eq', { preset: presetName, vals: vals });
+        }
+
+        function handleTrackPointer(trk, clientY) {
+          if (typeof initWebAudioEq === 'function') initWebAudioEq();
+          var rect = trk.getBoundingClientRect();
+          var ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+          var newVal = Math.round(ratio * 24) - 12;
+          trk.setAttribute('data-val', newVal);
+
+          var curVals = new Array();
+          box.querySelectorAll('.sam-eq-vtrack').forEach(function(t) {
+            curVals.push(parseInt(t.getAttribute('data-val'), 10) || 0);
+          });
+          updateAllVTracks(curVals, '自訂');
+        }
+
+        box.querySelectorAll('.sam-eq-vtrack').forEach(function(trk) {
+          var dragging = false;
+          trk.addEventListener('pointerdown', function(e) {
+            dragging = true;
+            trk.setPointerCapture(e.pointerId);
+            handleTrackPointer(trk, e.clientY);
+          });
+          trk.addEventListener('pointermove', function(e) {
+            if (dragging) handleTrackPointer(trk, e.clientY);
+          });
+          trk.addEventListener('pointerup', function() { dragging = false; });
+          trk.addEventListener('pointercancel', function() { dragging = false; });
+        });
+
+        box.querySelectorAll('.sam-eq-pill').forEach(function(btn) {
+          btn.onclick = function() {
+            if (typeof initWebAudioEq === 'function') initWebAudioEq();
+            var pName = this.getAttribute('data-preset');
+            var targetVals = pName === '自訂'
+              ? LP_STORE.get('lp_sam_eq', { vals: new Array(0, 0, 0, 0, 0, 0, 0, 0, 0) }).vals
+              : SAM_EQ_PRESETS[pName].vals.slice();
+            updateAllVTracks(targetVals, pName);
+          };
+        });
+      }, 950);
     });
 
 
