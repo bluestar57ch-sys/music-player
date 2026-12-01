@@ -2841,7 +2841,7 @@
 
     
             // === 1. 自動去重 + 還原真實歌名 + 每首歌加上「移除」按鈕 ===
-    const resolvedYtCache = {};
+    var resolvedYtCache = {};
 
     function removeTrackFromBrowserStorage(targetTitle, targetVid) {
       // 1. 從 localStorage 所有歌單陣列中移除該曲目
