@@ -713,14 +713,17 @@
     }
     /* 所有圓形按鈕、封面方框、控制鈕內強制絕對置中 */
     .glass-btn,
-    .bottom-player .mini-cover,
-    .bottom-player .ctrl-btn,
-    .full-player-modal button,
-    .full-player-modal .fp-action-btn,
-    .full-player-modal .fp-ctrl-btn {
+    .bottom-player > div:first-child,
+    .bottom-player [class*="cover"],
+    .bottom-player [class*="art"],
+    .bottom-player [class*="thumb"],
+    .bottom-player button,
+    .full-player-modal button {
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
+      padding: 0 !important;
+      line-height: 1 !important;
     }
     .glass-btn .ui-svg-icon,
     .bottom-player .ui-svg-icon,
@@ -728,8 +731,9 @@
       width: 18px;
       height: 18px;
       margin: 0 !important;
-      vertical-align: middle !important;
+      display: block !important;
     }
+
     .ui-svg-icon.icon-heart-fill {
       fill: rgba(255, 71, 87, 0.85);
       stroke: #ff6b81;
@@ -2036,6 +2040,10 @@
       '⚙️': '<svg class="ui-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
       '✕': '<svg class="ui-svg-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
       '✖': '<svg class="ui-svg-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+      '📜': '<svg class="ui-svg-icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+      '💿': '<svg class="ui-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>',
+      '📀': '<svg class="ui-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>',
+
     };
 
 
