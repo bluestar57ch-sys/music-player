@@ -2339,7 +2339,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       setTimeout(initDragTagBlocks, 150);
     });
-      async function searchYoutubeByKeyword(keyword) {
+          async function searchYoutubeByKeyword(keyword) {
       const container = document.getElementById('playlistContainer');
       const headerTitle = document.getElementById('listHeaderTitle');
       if (headerTitle) headerTitle.textContent = `搜尋：「${keyword}」`;
@@ -2347,64 +2347,57 @@
         container.innerHTML = `<div style="text-align:center; padding:30px; opacity:0.8;">正在搜尋「${keyword}」...</div>`;
       }
 
-      // 1. 優先使用使用者自填的 YouTube Data API Key（若有設定，可搜完整 MV）
-      let customYtKey = '';
+      // 輔助函式：通用 JSONP 請求（100% 繞過瀏覽器跨域封鎖，完全免憑證）
+      const fetchJsonp = (url, cbParam = 'callback') => new Promise((resolve, reject) => {
+        const cbName = 'jsonpCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          delete window[cbName];
+          script.remove();
+          reject(new Error('timeout'));
+        }, 5000);
+
+        window[cbName] = (data) => {
+          clearTimeout(timer);
+          delete window[cbName];
+          script.remove();
+          resolve(data);
+        };
+
+        const sep = url.includes('?') ? '&' : '?';
+        script.src = `${url}${sep}${cbParam}=${cbName}`;
+        script.onerror = () => {
+          clearTimeout(timer);
+          delete window[cbName];
+          script.remove();
+          reject(new Error('error'));
+        };
+        document.body.appendChild(script);
+      });
+
+      // 引擎 1：Deezer 全球官方公開搜尋 API（免憑證、支援華語/日語/西洋歌）
       try {
-        const saved = JSON.parse(localStorage.getItem('liquid_player_settings') || '{}');
-        customYtKey = saved.ytApiKey || '';
+        const dzData = await fetchJsonp(`https://deezer.com{encodeURIComponent(keyword)}&limit=20&output=jsonp`, 'callback');
+        if (dzData && dzData.data && dzData.data.length > 0) {
+          const mapped = dzData.data.map(item => ({
+            type: 'stream',
+            previewUrl: item.preview,
+            title: item.title || '未知曲目',
+            artist: item.artist?.name || '未知歌手',
+            album: item.album?.title || '',
+            thumb: item.album?.cover_medium || item.album?.cover || ''
+          }));
+          renderOnlineSearchResults(mapped, keyword);
+          return;
+        }
       } catch (e) {}
 
-      if (customYtKey) {
-        try {
-          const ytRes = await fetch(`https://googleapis.com{encodeURIComponent(keyword)}&key=${encodeURIComponent(customYtKey)}`);
-          if (ytRes.ok) {
-            const ytData = await ytRes.json();
-            if (ytData.items && ytData.items.length > 0) {
-              const mapped = ytData.items.map(it => ({
-                type: 'youtube',
-                videoId: it.id.videoId,
-                title: it.snippet.title,
-                artist: it.snippet.channelTitle,
-                thumb: it.snippet.thumbnails?.medium?.url || `https://ytimg.com{it.id.videoId}/mqdefault.jpg`
-              }));
-              renderOnlineSearchResults(mapped, keyword);
-              return;
-            }
-          }
-        } catch (e) {}
-      }
-
-       // 2. JSONP 零跨域封鎖直連引擎（100% 繞過 GitHub Pages CORS 限制）
+      // 引擎 2：iTunes 全球曲庫備援（不限台灣區，涵蓋所有華語與日文歌曲）
       try {
-        const data = await new Promise((resolve, reject) => {
-          const cbName = 'itunesCb_' + Date.now();
-          const script = document.createElement('script');
-          const timer = setTimeout(() => {
-            delete window[cbName];
-            script.remove();
-            reject(new Error('timeout'));
-          }, 6000);
-
-          window[cbName] = (resData) => {
-            clearTimeout(timer);
-            delete window[cbName];
-            script.remove();
-            resolve(resData);
-          };
-
-          script.src = `https://apple.com{encodeURIComponent(keyword)}&media=music&entity=song&limit=20&country=TW&callback=${cbName}`;
-          script.onerror = () => {
-            clearTimeout(timer);
-            delete window[cbName];
-            script.remove();
-            reject(new Error('script error'));
-          };
-          document.body.appendChild(script);
-        });
-
-        if (data && data.results && data.results.length > 0) {
-          const mapped = data.results.map(item => ({
-            type: 'itunes',
+        const itData = await fetchJsonp(`https://apple.com{encodeURIComponent(keyword)}&media=music&entity=song&limit=20`, 'callback');
+        if (itData && itData.results && itData.results.length > 0) {
+          const mapped = itData.results.map(item => ({
+            type: 'stream',
             previewUrl: item.previewUrl,
             title: item.trackName || '未知曲目',
             artist: item.artistName || '未知歌手',
@@ -2416,11 +2409,17 @@
         }
       } catch (e) {}
 
-
+      // 雙引擎都無結果時，提供一鍵跳轉 YouTube 複製連結
       if (container) {
-        container.innerHTML = `<div style="text-align:center; padding:24px; opacity:0.85;">找不到「${keyword}」的相關曲目，請換個關鍵字試試！</div>`;
+        container.innerHTML = `
+          <div style="text-align:center; padding:24px; opacity:0.9;">
+            <p style="margin-bottom:12px;">找不到「${keyword}」的直連音軌，可點下方開啟 YouTube 複製影片網址貼回搜尋框播放：</p>
+            <a href="https://youtube.com{encodeURIComponent(keyword)}" target="_blank" class="capsule-pill" style="display:inline-flex; text-decoration:none; color:#fff; padding:8px 16px;">前往 YouTube 搜尋「${keyword}」</a>
+          </div>
+        `;
       }
     }
+
 
     function renderOnlineSearchResults(items, keyword) {
       const container = document.getElementById('playlistContainer');
