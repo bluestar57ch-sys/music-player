@@ -739,6 +739,30 @@
       stroke: #ff6b81;
     }
 
+    /* === 放大全螢幕播放器內的圖示比例 === */
+    .full-player-modal button .ui-svg-icon {
+      width: 21px !important;
+      height: 21px !important;
+    }
+    /* 底部播放控制列（上一首、播放/暫停、下一首）放大 */
+    .full-player-modal [class*="controls"] button .ui-svg-icon,
+    .full-player-modal [class*="playback"] button .ui-svg-icon {
+      width: 26px !important;
+      height: 26px !important;
+    }
+    /* 正中間的播放/暫停主按鈕再放大一級 */
+    .full-player-modal [id*="PlayBtn"] .ui-svg-icon,
+    .full-player-modal [class*="play-btn"] .ui-svg-icon {
+      width: 32px !important;
+      height: 32px !important;
+    }
+    /* 中央大封面框裡的耳機圖示放大 */
+    .full-player-modal [class*="cover"] .ui-svg-icon,
+    .full-player-modal [class*="art"] .ui-svg-icon {
+      width: 48px !important;
+      height: 48px !important;
+      opacity: 0.75;
+    }
 
 
 
