@@ -4384,7 +4384,7 @@
         forceOnlineEngineReady();
       }
     }, true);
-    // === 模組 M：全能進度條自由拖曳跳轉（支援 YouTube 與本地/背景音訊） ===
+        // === 模組 M（精準修正版）：鎖定下方進度條 + 手機絲滑左右拖曳（絕不連動上方音量條） ===
     var lpIsDraggingProgress = false;
 
     function formatSecToTime(sec) {
@@ -4426,35 +4426,59 @@
       setTimeout(function() {
         var modal = document.querySelector('.full-player-modal, #fullPlayerModal, .full-player');
         if (!modal) return;
-        var progSlider = document.getElementById('progressSlider') || modal.querySelector('input[type="range"]');
+
+        // 抓出全螢幕視窗內所有滑桿，最後一條 (.pop()) 才是位在下方的「進度條」，避免誤抓上方的音量條
+        var allRanges = Array.from(modal.querySelectorAll('input[type="range"]'));
+        var progSlider = document.getElementById('progressSlider') || (allRanges.length > 1 ? allRanges.pop() : null);
         if (!progSlider) return;
 
-        progSlider.addEventListener('pointerdown', function() { lpIsDraggingProgress = true; });
-        progSlider.addEventListener('touchstart', function() { lpIsDraggingProgress = true; }, { passive: true });
+        progSlider.style.touchAction = 'none';
+        progSlider.style.cursor = 'pointer';
 
-        progSlider.addEventListener('input', function() {
-          lpIsDraggingProgress = true;
+        function calcRatioFromTouch(clientX) {
+          var rect = progSlider.getBoundingClientRect();
+          if (!rect.width) return 0;
+          return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        }
+
+        function updateSliderVisual(ratio) {
           var maxVal = parseFloat(progSlider.max) || 100;
-          var ratio = (parseFloat(progSlider.value) || 0) / maxVal;
+          progSlider.value = ratio * maxVal;
           var dur = getActiveTotalDuration();
           var curLabel = document.getElementById('fpCurrentTime') || document.getElementById('currentTime');
           if (curLabel && dur > 0) curLabel.textContent = formatSecToTime(ratio * dur);
-        });
-
-        function commitSeek() {
-          var maxVal = parseFloat(progSlider.max) || 100;
-          var ratio = (parseFloat(progSlider.value) || 0) / maxVal;
-          seekActiveMediaToRatio(ratio);
-          setTimeout(function() { lpIsDraggingProgress = false; }, 150);
         }
 
-        progSlider.addEventListener('change', commitSeek);
-        progSlider.addEventListener('pointerup', commitSeek);
-        progSlider.addEventListener('touchend', commitSeek);
+        var dragging = false;
+        progSlider.addEventListener('pointerdown', function(e) {
+          dragging = true;
+          lpIsDraggingProgress = true;
+          progSlider.setPointerCapture(e.pointerId);
+          updateSliderVisual(calcRatioFromTouch(e.clientX));
+        });
+
+        progSlider.addEventListener('pointermove', function(e) {
+          if (!dragging) return;
+          updateSliderVisual(calcRatioFromTouch(e.clientX));
+        });
+
+        function finishDrag(e) {
+          if (!dragging) return;
+          dragging = false;
+          var ratio = (e && typeof e.clientX === 'number')
+            ? calcRatioFromTouch(e.clientX)
+            : ((parseFloat(progSlider.value) || 0) / (parseFloat(progSlider.max) || 100));
+          updateSliderVisual(ratio);
+          seekActiveMediaToRatio(ratio);
+          setTimeout(function() { lpIsDraggingProgress = false; }, 200);
+        }
+
+        progSlider.addEventListener('pointerup', finishDrag);
+        progSlider.addEventListener('pointercancel', finishDrag);
 
         // 未拖曳時自動平滑同步進度條位置與秒數
         setInterval(function() {
-          if (lpIsDraggingProgress) return;
+          if (lpIsDraggingProgress || dragging) return;
           var dur = getActiveTotalDuration();
           if (dur <= 0) return;
           var cur = 0;
@@ -4470,7 +4494,7 @@
           if (curLabel) curLabel.textContent = formatSecToTime(cur);
           if (durLabel) durLabel.textContent = formatSecToTime(dur);
         }, 400);
-      }, 1050);
+      }, 1100);
     });
 
 
