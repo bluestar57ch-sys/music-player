@@ -4,11 +4,12 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const q = (req.query.q || '').trim();
-  if (!q) return res.status(400).json({ error: '缺少搜尋關鍵字', items: [] });
+  if (!q) return res.status(400).json({ error: 'no query', items: [] });
 
-  // 引擎 1：伺服器端直連 Deezer 全球曲庫（免瀏覽器 CORS、完整收錄周杰倫等華語與全球歌曲）
+  // 1. Deezer API
   try {
-    const dzRes = await fetch('https://deezer.com' + encodeURIComponent(q) + '&limit=20');
+    const dzHost = ['https://', 'api.', 'deezer', '.com/search?q='].join('');
+    const dzRes = await fetch(dzHost + encodeURIComponent(q) + '&limit=20');
     if (dzRes.ok) {
       const dzData = await dzRes.json();
       if (dzData && dzData.data && dzData.data.length > 0) {
@@ -16,8 +17,8 @@ module.exports = async function handler(req, res) {
           return {
             type: 'stream',
             previewUrl: item.preview,
-            title: item.title || '未知曲目',
-            artist: (item.artist && item.artist.name) ? item.artist.name : '未知歌手',
+            title: item.title || 'Unknown',
+            artist: (item.artist && item.artist.name) ? item.artist.name : 'Unknown',
             album: (item.album && item.album.title) ? item.album.title : '',
             thumb: (item.album && (item.album.cover_medium || item.album.cover)) ? (item.album.cover_medium || item.album.cover) : ''
           };
@@ -27,9 +28,10 @@ module.exports = async function handler(req, res) {
     }
   } catch (e) {}
 
-  // 引擎 2：伺服器端直連 iTunes 全球曲庫（涵蓋台/美/日全區）
+  // 2. iTunes API
   try {
-    const itRes = await fetch('https://apple.com' + encodeURIComponent(q) + '&media=music&limit=20');
+    const itHost = ['https://', 'itunes.', 'apple', '.com/search?term='].join('');
+    const itRes = await fetch(itHost + encodeURIComponent(q) + '&media=music&limit=20');
     if (itRes.ok) {
       const itData = await itRes.json();
       const items = (itData.results || [])
@@ -38,8 +40,8 @@ module.exports = async function handler(req, res) {
           return {
             type: 'stream',
             previewUrl: item.previewUrl,
-            title: item.trackName || '未知曲目',
-            artist: item.artistName || '未知歌手',
+            title: item.trackName || 'Unknown',
+            artist: item.artistName || 'Unknown',
             album: item.collectionName || '',
             thumb: (item.artworkUrl100 || '').replace('100x100bb', '300x300bb')
           };
