@@ -946,6 +946,16 @@
       flex-shrink: 0;
     }
 
+    /* === 提高頂部導航列層級，讓通知中心浮在音樂區最上方 === */
+    .top-container,
+    header {
+      position: relative !important;
+      z-index: 9990 !important;
+    }
+    .main-content {
+      position: relative !important;
+      z-index: 1 !important;
+    }
 
     </style>
 </head>
