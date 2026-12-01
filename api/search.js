@@ -6,9 +6,45 @@ module.exports = async function handler(req, res) {
   const q = (req.query.q || '').trim();
   if (!q) return res.status(400).json({ error: 'no query', items: [] });
 
-  let allItems = [];
+  // 1. 透過 Vercel 後台向公開索引節點抓取完整版 YouTube 歌曲（免 API Key、可播整首）
+  const nodes = [
+    ['https://', 'pipedapi.', 'kavin', '.rocks'].join(''),
+    ['https://', 'api.piped.', 'private', '.coffee'].join(''),
+    ['https://', 'pipedapi.', 'adminforge', '.de'].join('')
+  ];
 
-  // 1. 優先搜尋台灣曲庫 (iTunes TW)，完整收錄華語、日韓、台語歌
+  for (let n = 0; n < nodes.length; n++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(function() { controller.abort(); }, 4500);
+      const url = nodes[n] + '/search?q=' + encodeURIComponent(q) + '&filter=music_songs';
+      const r = await fetch(url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (r.ok) {
+        const data = await r.json();
+        const raw = (data && data.items) ? data.items : [];
+        const items = [];
+        for (let i = 0; i < raw.length; i++) {
+          const it = raw[i];
+          const m = (it.url || '').match(/[?&]v=([^&]+)/);
+          if (m && m) {
+            items.push({
+              type: 'youtube',
+              videoId: m,
+              title: it.title || '未知曲目',
+              artist: it.uploaderName || 'YouTube 音樂',
+              thumb: it.thumbnail || ('https://ytimg.com' + m + '/mqdefault.jpg')
+            });
+          }
+        }
+        if (items.length > 0) {
+          return res.status(200).json({ source: 'full-yt', items: items.slice(0, 20) });
+        }
+      }
+    } catch (e) {}
+  }
+
+  // 2. 備援：iTunes 台灣曲庫
   try {
     const itHost = ['https://', 'itunes.', 'apple', '.com/search?term='].join('');
     const itRes = await fetch(itHost + encodeURIComponent(q) + '&media=music&limit=20&country=TW');
@@ -26,33 +62,9 @@ module.exports = async function handler(req, res) {
             thumb: (item.artworkUrl100 || '').replace('100x100bb', '300x300bb')
           };
         });
-      allItems = allItems.concat(items);
+      return res.status(200).json({ source: 'itunes', items: items });
     }
   } catch (e) {}
 
-  // 2. 若台灣曲庫不足 5 首，自動補上 Deezer 全球曲庫
-  if (allItems.length < 5) {
-    try {
-      const dzHost = ['https://', 'api.', 'deezer', '.com/search?q='].join('');
-      const dzRes = await fetch(dzHost + encodeURIComponent(q) + '&limit=15');
-      if (dzRes.ok) {
-        const dzData = await dzRes.json();
-        if (dzData && dzData.data && dzData.data.length > 0) {
-          const dzItems = dzData.data.map(function(item) {
-            return {
-              type: 'stream',
-              previewUrl: item.preview,
-              title: item.title || 'Unknown',
-              artist: (item.artist && item.artist.name) ? item.artist.name : 'Unknown',
-              album: (item.album && item.album.title) ? item.album.title : '',
-              thumb: (item.album && (item.album.cover_medium || item.album.cover)) ? (item.album.cover_medium || item.album.cover) : ''
-            };
-          });
-          allItems = allItems.concat(dzItems);
-        }
-      }
-    } catch (e) {}
-  }
-
-  return res.status(200).json({ source: 'combined', items: allItems });
+  return res.status(200).json({ source: 'none', items: [] });
 };
