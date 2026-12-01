@@ -962,6 +962,82 @@
     .full-player {
       z-index: 10050 !important;
     }
+    /* === Samsung 風格 9 段垂直推桿等化器 === */
+    .sam-eq-card {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 20px;
+      padding: 16px 10px 14px 10px;
+      margin: 10px 0 14px 0;
+    }
+    .sam-eq-sliders {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      align-items: center;
+      text-align: center;
+      gap: 2px;
+    }
+    .sam-eq-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .sam-eq-val, .sam-eq-freq {
+      font-size: 11px;
+      opacity: 0.85;
+      font-variant-numeric: tabular-nums;
+    }
+    .sam-eq-track-wrap {
+      height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sam-eq-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 112px;
+      height: 4px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.25);
+      transform: rotate(-90deg);
+      outline: none;
+      cursor: pointer;
+    }
+    .sam-eq-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #1e293b;
+      border: 2.5px solid #3b82f6;
+      box-shadow: 0 0 6px rgba(59, 130, 246, 0.6);
+    }
+    .sam-eq-presets {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .sam-eq-pill {
+      padding: 10px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .sam-eq-pill.active {
+      background: #3b82f6;
+      border-color: #60a5fa;
+      box-shadow: 0 4px 14px rgba(59, 130, 246, 0.45);
+    }
 
     </style>
 </head>
@@ -3513,6 +3589,180 @@
           }
         });
       }, 900);
+    });
+    // === 模組 F：App 音量記憶 + Samsung 9 段等化器 ===
+    var SAM_EQ_FREQS =;
+    var SAM_EQ_LABELS = ['63', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
+    var SAM_EQ_PRESETS = {
+      '平衡': { vals:, desc: '自然音效，頻率完美均衡。' },
+      '低音增強': { vals:, desc: '強化重低音與鼓點震撼力。' },
+      '柔和': { vals: [2, 1, 0, -1, -2, -2, -3, -4, -4], desc: '圓潤溫和，減少尖銳高頻刺耳感。' },
+      '動感': { vals: [6, 5, 2, -1, 0, 2, 5, 6, 6], desc: 'V型調音，低音飽滿、高音清亮有活力。' },
+      '嘹亮': { vals: [-2, -1, 1, 4, 6, 5, 3, 1, 0], desc: '突出人聲與中頻細節，歌詞更清晰。' },
+      '高音增強': { vals:, desc: '提升高頻空氣感與樂器清脆度。' },
+      '自訂': { vals:, desc: '已套用您的個人專屬手動調音曲線。' }
+    };
+
+    var eqAudioCtx = null;
+    var eqFilters = [];
+
+    function initWebAudioEq() {
+      if (eqAudioCtx || typeof localMedia === 'undefined' || !localMedia) return;
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        eqAudioCtx = new Ctx();
+        var src = eqAudioCtx.createMediaElementSource(localMedia);
+        var prev = src;
+        eqFilters = SAM_EQ_FREQS.map(function(f) {
+          var bq = eqAudioCtx.createBiquadFilter();
+          bq.type = 'peaking';
+          bq.frequency.value = f;
+          bq.Q.value = 1.4;
+          bq.gain.value = 0;
+          prev.connect(bq);
+          prev = bq;
+          return bq;
+        });
+        prev.connect(eqAudioCtx.destination);
+      } catch (e) {}
+    }
+
+    function applyEqGains(vals) {
+      if (eqAudioCtx && eqAudioCtx.state === 'suspended') eqAudioCtx.resume();
+      eqFilters.forEach(function(flt, idx) {
+        if (flt && typeof vals[idx] === 'number') flt.gain.value = vals[idx];
+      });
+    }
+
+    function buildSamsungEqUI() {
+      var drawer = document.querySelector('.settings-drawer, #settingsDrawer');
+      if (!drawer || document.getElementById('samEqContainer')) return;
+
+      var saved = LP_STORE.get('lp_sam_eq', { preset: '平衡', vals: [0, 0, 0, 0, 0, 0, 0, 0, 0] });
+      var box = document.createElement('div');
+      box.id = 'samEqContainer';
+      box.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.16);';
+
+      var colsHtml = '';
+      for (var i = 0; i < 9; i++) {
+        var v = saved.vals[i] || 0;
+        var pct = Math.round(((v + 12) / 24) * 100);
+        colsHtml += '<div class="sam-eq-col">' +
+          '<span class="sam-eq-val" id="samEqVal_' + i + '">' + v + '</span>' +
+          '<div class="sam-eq-track-wrap">' +
+            '<input type="range" class="sam-eq-range" data-idx="' + i + '" min="-12" max="12" step="1" value="' + v + '" style="background:linear-gradient(to right,#3b82f6 ' + pct + '%,rgba(255,255,255,0.22) ' + pct + '%);">' +
+          '</div>' +
+          '<span class="sam-eq-freq">' + SAM_EQ_LABELS[i] + '</span>' +
+        '</div>';
+      }
+
+      var pillsHtml = '';
+      Object.keys(SAM_EQ_PRESETS).forEach(function(name) {
+        var act = (saved.preset === name) ? ' active' : '';
+        pillsHtml += '<button type="button" class="sam-eq-pill' + act + '" data-preset="' + name + '">' + name + '</button>';
+      });
+
+      var initDesc = (SAM_EQ_PRESETS[saved.preset] || SAM_EQ_PRESETS['平衡']).desc;
+      box.innerHTML = '<div style="font-weight:700;font-size:15px;margin-bottom:6px;">🎛️ 等化器</div>' +
+        '<div class="sam-eq-card"><div class="sam-eq-sliders">' + colsHtml + '</div></div>' +
+        '<div class="sam-eq-presets">' + pillsHtml + '</div>' +
+        '<div id="samEqDesc" style="font-size:12px;opacity:0.8;padding:0 4px;">' + initDesc + '</div>';
+
+      drawer.appendChild(box);
+      applyEqGains(saved.vals);
+
+      function syncSlidersUI(vals, presetName) {
+        vals.forEach(function(val, idx) {
+          var inp = box.querySelector('.sam-eq-range[data-idx="' + idx + '"]');
+          var lbl = document.getElementById('samEqVal_' + idx);
+          if (inp) {
+            inp.value = val;
+            var p = Math.round(((val + 12) / 24) * 100);
+            inp.style.background = 'linear-gradient(to right,#3b82f6 ' + p + '%,rgba(255,255,255,0.22) ' + p + '%)';
+          }
+          if (lbl) lbl.textContent = val;
+        });
+        box.querySelectorAll('.sam-eq-pill').forEach(function(btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-preset') === presetName);
+        });
+        var descEl = document.getElementById('samEqDesc');
+        if (descEl && SAM_EQ_PRESETS[presetName]) descEl.textContent = SAM_EQ_PRESETS[presetName].desc;
+        applyEqGains(vals);
+        LP_STORE.set('lp_sam_eq', { preset: presetName, vals: vals });
+      }
+
+      box.querySelectorAll('.sam-eq-range').forEach(function(inp) {
+        inp.oninput = function() {
+          initWebAudioEq();
+          var curVals = [];
+          box.querySelectorAll('.sam-eq-range').forEach(function(r) {
+            curVals.push(parseInt(r.value, 10) || 0);
+          });
+          syncSlidersUI(curVals, '自訂');
+        };
+      });
+
+      box.querySelectorAll('.sam-eq-pill').forEach(function(btn) {
+        btn.onclick = function() {
+          initWebAudioEq();
+          var pName = this.getAttribute('data-preset');
+          var targetVals = pName === '自訂'
+            ? LP_STORE.get('lp_sam_eq', { vals: [0, 0, 0, 0, 0, 0, 0, 0, 0] }).vals
+            : SAM_EQ_PRESETS[pName].vals.slice();
+          syncSlidersUI(targetVals, pName);
+        };
+      });
+    }
+
+    // === App 音量記憶與自動還原 ===
+    function initVolumeMemory() {
+      var savedVol = localStorage.getItem('lp_app_volume');
+      var volVal = savedVol !== null ? parseInt(savedVol, 10) : 85;
+      if (isNaN(volVal) || volVal < 0 || volVal > 100) volVal = 85;
+
+      var modal = document.querySelector('.full-player-modal, #fullPlayerModal');
+      if (!modal) return;
+      var sliders = modal.querySelectorAll('input[type="range"]');
+      var volSlider = null;
+      sliders.forEach(function(s) {
+        if ((s.max === '100' || s.max === '1') && s.id !== 'progressSlider') volSlider = s;
+      });
+      if (!volSlider && sliders.length >= 1) volSlider = sliders[0];
+
+      function applyVol(v) {
+        localStorage.setItem('lp_app_volume', String(v));
+        if (typeof localMedia !== 'undefined' && localMedia) localMedia.volume = v / 100;
+        if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.setVolume === 'function') {
+          ytPlayer.setVolume(v);
+        }
+        modal.querySelectorAll('span, div').forEach(function(el) {
+          if (el.children.length === 0 && /^\d+%$/.test((el.textContent || '').trim())) {
+            el.textContent = v + '%';
+          }
+        });
+      }
+
+      if (volSlider) {
+        volSlider.value = volSlider.max === '1' ? (volVal / 100) : volVal;
+        volSlider.addEventListener('input', function() {
+          var v = volSlider.max === '1' ? Math.round(parseFloat(volSlider.value) * 100) : parseInt(volSlider.value, 10);
+          applyVol(v);
+        });
+      }
+      applyVol(volVal);
+      setInterval(function() {
+        var cur = parseInt(localStorage.getItem('lp_app_volume') || '85', 10);
+        if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.setVolume === 'function') {
+          ytPlayer.setVolume(cur);
+        }
+      }, 1500);
+    }
+
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        buildSamsungEqUI();
+        initVolumeMemory();
+      }, 800);
     });
 
 
