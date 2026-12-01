@@ -3405,6 +3405,79 @@
         });
       }, 700);
     });
+    // === 模組 D（修正版）：修復底部播放器開啟 + 徹底關閉播放紀錄與智慧推薦 ===
+    function unlockFullPlayerModal() {
+      var modal = document.querySelector('.full-player-modal');
+      if (modal && modal.style.display === 'none') {
+        modal.style.display = '';
+      }
+    }
+
+    function closeSubViewToMain() {
+      unlockFullPlayerModal();
+      var headerTitle = document.getElementById('listHeaderTitle');
+      if (headerTitle) headerTitle.textContent = '媒體庫與推薦';
+      if (typeof renderPlaylist === 'function') {
+        renderPlaylist();
+      }
+      setTimeout(function() {
+        var ht = document.getElementById('listHeaderTitle');
+        if (ht) ht.textContent = '媒體庫與推薦';
+      }, 80);
+    }
+
+    setInterval(function() {
+      // 1. 確保底部播放列隨時能正常點開全螢幕播放器
+      unlockFullPlayerModal();
+
+      // 2. 在播放紀錄、智慧推薦、播放清單狀態下顯示「✕ 關閉」按鈕
+      var headerTitle = document.getElementById('listHeaderTitle');
+      if (!headerTitle || !headerTitle.parentElement) return;
+      var txt = (headerTitle.textContent || '').trim();
+      var isSubView = (
+        txt.indexOf('播放紀錄') !== -1 ||
+        txt.indexOf('智慧合輯') !== -1 ||
+        txt.indexOf('為你推薦') !== -1 ||
+        txt.indexOf('自訂播放清單') !== -1 ||
+        txt.indexOf('搜尋：') !== -1 ||
+        txt.indexOf('📁') !== -1
+      );
+
+      var closeBtn = document.getElementById('closeSubViewBtn');
+      if (isSubView) {
+        if (!closeBtn) {
+          closeBtn = document.createElement('button');
+          closeBtn.id = 'closeSubViewBtn';
+          closeBtn.className = 'capsule-pill';
+          closeBtn.textContent = '✕ 關閉';
+          closeBtn.style.cssText = 'margin-left:8px;font-size:12px;padding:4px 10px;background:rgba(255,80,80,0.3);';
+          closeBtn.onclick = function(e) {
+            e.stopPropagation();
+            closeSubViewToMain();
+          };
+          headerTitle.parentElement.appendChild(closeBtn);
+        }
+      } else if (closeBtn) {
+        closeBtn.remove();
+      }
+    }, 500);
+
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        document.querySelectorAll('button, .capsule-pill').forEach(function(btn) {
+          var label = (btn.textContent || '').trim();
+          if (label === '全部' || label === '本地音樂') {
+            btn.addEventListener('click', function() {
+              setTimeout(function() {
+                var ht = document.getElementById('listHeaderTitle');
+                if (ht) ht.textContent = '媒體庫與推薦';
+              }, 60);
+            }, false);
+          }
+        });
+      }, 750);
+    });
+    
 
 
     </script>
