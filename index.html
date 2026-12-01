@@ -2742,7 +2742,50 @@
         });
       }, 400);
     });
+    // === 同步更新主清單歌名 + 綁定佇列/合輯按鈕與播完自動連播 ===
+    setInterval(function() {
+      if (!currentSongMeta.title) return;
+      // 1. 同步修正主畫面清單裡的預設標題
+      if (typeof tracks !== 'undefined' && Array.isArray(tracks)) {
+        let changed = false;
+        tracks.forEach(function(t) {
+          if (t && t.title && t.title.indexOf(currentSongMeta.videoId) !== -1 && t.title !== currentSongMeta.title) {
+            t.title = currentSongMeta.title;
+            t.artist = currentSongMeta.artist || t.artist;
+            changed = true;
+          }
+        });
+        if (changed && typeof renderPlaylist === 'function') {
+          renderPlaylist();
+        }
+      }
+      // 2. 確保全螢幕歌手名稱也不被覆蓋
+      const fpArtist = document.getElementById('fpArtist');
+      if (fpArtist && fpArtist.textContent === 'YouTube 線上資源' && currentSongMeta.artist) {
+        fpArtist.textContent = currentSongMeta.artist;
+      }
+    }, 1000);
 
+    // 綁定全螢幕中間第 4 顆「佇列/合輯」按鈕，並支援點擊「下一首」切換推算合輯
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        const modal = document.querySelector('.full-player-modal');
+        if (!modal) return;
+        const buttons = modal.querySelectorAll('button');
+        buttons.forEach(function(btn) {
+          const html = btn.innerHTML || '';
+          // 綁定第 4 顆列表/佇列圖示按鈕 -> 一鍵推算智慧合輯
+          if (html.indexOf('line x1="8" y1="6"') !== -1 || html.indexOf('line x1="3" y1="6"') !== -1) {
+            btn.onclick = function(e) {
+              e.stopPropagation();
+              generateSmartMix(false);
+              modal.classList.remove('active');
+              modal.style.display = 'none';
+            };
+          }
+        });
+      }, 600);
+    });
     </script>
 </body>
 </html>
