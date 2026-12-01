@@ -3252,6 +3252,159 @@
         });
       }, 650);
     });
+    // === 模組 C：本機帳號登入切換 + 自訂播放清單 + 訂閱分頁移除開關 ===
+    function updateAccountBadge() {
+      var curUser = LP_STORE.get('lp_current_user', { name: 'User', initial: 'U' });
+      document.querySelectorAll('button, div').forEach(function(el) {
+        if (el.children.length === 0 && (el.textContent || '').trim() === 'U' && el.offsetWidth > 24 && el.offsetWidth < 55) {
+          el.textContent = (curUser.name || 'U').charAt(0).toUpperCase();
+          el.title = '目前登入：' + curUser.name;
+        }
+      });
+    }
+
+    function openLocalLoginPrompt() {
+      var cur = LP_STORE.get('lp_current_user', { name: 'User' });
+      var newName = prompt('請輸入要登入或切換的帳號名稱（不同帳號歌單與紀錄獨立）：', cur.name || '');
+      if (!newName || !newName.trim()) return;
+      var clean = newName.trim();
+      LP_STORE.set('lp_current_user', { name: clean, initial: clean.charAt(0).toUpperCase() });
+      updateAccountBadge();
+      alert('已成功登入帳號：「' + clean + '」！');
+    }
+
+    function renderCustomPlaylistsTab() {
+      var container = document.getElementById('playlistContainer');
+      var headerTitle = document.getElementById('listHeaderTitle');
+      var pls = LP_STORE.get('lp_custom_playlists', { '我的最愛清單': [] });
+      var names = Object.keys(pls);
+      if (headerTitle) headerTitle.textContent = '自訂播放清單 (' + names.length + ')';
+      if (!container) return;
+
+      var html = '<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">' +
+        '<button id="newPlBtn" class="capsule-pill" style="padding:7px 14px;font-size:13px;background:rgba(56,189,248,0.3);">＋ 新增播放清單</button>' +
+        '<button id="addCurPlBtn" class="capsule-pill" style="padding:7px 14px;font-size:13px;">＋ 收藏目前播放歌曲</button>' +
+      '</div>';
+
+      names.forEach(function(n) {
+        var count = (pls[n] || []).length;
+        html += '<div class="track-item" style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:14px;margin-bottom:8px;">' +
+          '<strong>📁 ' + n + ' (' + count + ' 首)</strong>' +
+          '<div style="display:flex;gap:6px;">' +
+            '<button class="capsule-pill open-pl-btn" data-pl="' + n.replace(/"/g, '&quot;') + '" style="padding:5px 11px;font-size:12px;">開啟</button>' +
+            (n !== '我的最愛清單' ? '<button class="capsule-pill del-pl-btn" data-pl="' + n.replace(/"/g, '&quot;') + '" style="padding:5px 10px;font-size:12px;background:rgba(255,70,70,0.25);">刪除</button>' : '') +
+          '</div>' +
+        '</div>';
+      });
+      container.innerHTML = html;
+
+      document.getElementById('newPlBtn').onclick = function() {
+        var name = prompt('請輸入新播放清單名稱（例如：讀書歌單、夜跑精選）：');
+        if (!name || !name.trim()) return;
+        var map = LP_STORE.get('lp_custom_playlists', { '我的最愛清單': [] });
+        if (!map[name.trim()]) map[name.trim()] = [];
+        LP_STORE.set('lp_custom_playlists', map);
+        renderCustomPlaylistsTab();
+      };
+
+      document.getElementById('addCurPlBtn').onclick = function() {
+        if (!currentSongMeta || !currentSongMeta.title) {
+          alert('請先播放一首歌曲，再加入自訂清單！');
+          return;
+        }
+        var map = LP_STORE.get('lp_custom_playlists', { '我的最愛清單': [] });
+        var keys = Object.keys(map);
+        var target = prompt('要加入哪個清單？請輸入名稱：\n' + keys.join(' / '), keys.slice(0, 1).shift());
+        if (!target || !target.trim()) return;
+        var k = target.trim();
+        if (!map[k]) map[k] = [];
+        if (!map[k].some(function(x) { return x.title === currentSongMeta.title; })) {
+          map[k].push({
+            type: currentSongMeta.videoId ? 'youtube' : 'stream',
+            videoId: currentSongMeta.videoId || '',
+            previewUrl: currentSongMeta.previewUrl || '',
+            title: currentSongMeta.title,
+            artist: currentSongMeta.artist || 'YouTube 音樂',
+            thumb: currentSongMeta.thumb || (currentSongMeta.videoId ? ('https://ytimg.com' + currentSongMeta.videoId + '/mqdefault.jpg') : '')
+          });
+          LP_STORE.set('lp_custom_playlists', map);
+          alert('已將「' + currentSongMeta.title + '」加入「' + k + '」！');
+          renderCustomPlaylistsTab();
+        }
+      };
+
+      container.querySelectorAll('.open-pl-btn').forEach(function(b) {
+        b.onclick = function() {
+          var n = this.getAttribute('data-pl');
+          var songs = (LP_STORE.get('lp_custom_playlists', {})[n]) || [];
+          if (headerTitle) headerTitle.textContent = '📁 ' + n + ' (' + songs.length + ' 首)';
+          if (songs.length === 0) {
+            container.innerHTML = '<div style="text-align:center;padding:24px;opacity:0.8;">此清單目前沒有歌曲。</div>';
+          } else if (typeof renderOnlineSearchResults === 'function') {
+            renderOnlineSearchResults(songs, n);
+          }
+        };
+      });
+
+      container.querySelectorAll('.del-pl-btn').forEach(function(b) {
+        b.onclick = function() {
+          var n = this.getAttribute('data-pl');
+          var map = LP_STORE.get('lp_custom_playlists', {});
+          delete map[n];
+          LP_STORE.set('lp_custom_playlists', map);
+          renderCustomPlaylistsTab();
+        };
+      });
+    }
+
+    function renderSubscriptionsTab() {
+      var container = document.getElementById('playlistContainer');
+      var headerTitle = document.getElementById('listHeaderTitle');
+      if (headerTitle) headerTitle.textContent = '訂閱管理';
+      if (!container) return;
+      container.innerHTML = '<div style="background:rgba(255,255,255,0.08);padding:16px;border-radius:14px;text-align:center;line-height:1.6;">' +
+        '<div style="margin-bottom:12px;">因本播放器採用免憑證架構，無法直接同步私人 YouTube 帳號訂閱內容。你可以直接移除「訂閱」分頁讓介面更乾淨：</div>' +
+        '<button id="removeSubTabNow" class="capsule-pill" style="padding:8px 16px;background:rgba(255,70,70,0.35);">🗑️ 移除「訂閱」分頁</button>' +
+      '</div>';
+
+      document.getElementById('removeSubTabNow').onclick = function() {
+        LP_STORE.set('lp_hide_sub_tab', true);
+        document.querySelectorAll('button, .capsule-pill, .drag-tag-item').forEach(function(el) {
+          if ((el.textContent || '').trim() === '訂閱') el.style.display = 'none';
+        });
+        if (typeof renderPersonalizedHome === 'function') renderPersonalizedHome();
+      };
+    }
+
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        updateAccountBadge();
+        if (LP_STORE.get('lp_hide_sub_tab', false)) {
+          document.querySelectorAll('button, .capsule-pill, .drag-tag-item').forEach(function(el) {
+            if ((el.textContent || '').trim() === '訂閱') el.style.display = 'none';
+          });
+        }
+        document.querySelectorAll('button, div, span').forEach(function(el) {
+          var t = (el.textContent || '').trim();
+          if (t === '切換帳號' || t === '登出帳號' || t === '登入帳號') {
+            el.onclick = function(e) {
+              e.stopPropagation();
+              openLocalLoginPrompt();
+            };
+          } else if (t === '播放清單' || t === '歌單') {
+            el.addEventListener('click', function(e) {
+              e.stopPropagation();
+              renderCustomPlaylistsTab();
+            }, true);
+          } else if (t === '訂閱') {
+            el.addEventListener('click', function(e) {
+              e.stopPropagation();
+              renderSubscriptionsTab();
+            }, true);
+          }
+        });
+      }, 700);
+    });
 
 
     </script>
