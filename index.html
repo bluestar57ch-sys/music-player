@@ -870,6 +870,39 @@
       flex-shrink: 0;
       border: 1px solid rgba(255, 255, 255, 0.25);
     }
+    /* === 動態同步歌詞與智慧合輯樣式 === */
+    .lyrics-scroll-box {
+      max-height: 56vh;
+      overflow-y: auto;
+      padding: 12px 6px;
+      text-align: center;
+      scroll-behavior: smooth;
+    }
+    .lyric-line {
+      padding: 7px 10px;
+      margin: 4px 0;
+      border-radius: 10px;
+      font-size: 14px;
+      opacity: 0.55;
+      transition: all 0.25s ease;
+    }
+    .lyric-line.active {
+      opacity: 1;
+      font-size: 17px;
+      font-weight: 700;
+      color: #7dd3fc;
+      background: rgba(255, 255, 255, 0.12);
+      transform: scale(1.03);
+    }
+    .mix-badge {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: rgba(56, 189, 248, 0.25);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      margin-left: 6px;
+    }
 
 
     </style>
@@ -2487,6 +2520,228 @@
         } catch (e) {}
       };
     }
+    // === 1. 鎖定真實歌名與歌手（防止被 YouTube 預設代號覆蓋） ===
+    let currentSongMeta = { title: '', artist: '', thumb: '', videoId: '', previewUrl: '' };
+    let smartMixQueue = [];
+    let smartMixIndex = -1;
+    let parsedLyrics = [];
+    let lyricsTimer = null;
+
+    function applyRealSongMeta(title, artist, thumb, videoId, previewUrl) {
+      currentSongMeta = {
+        title: title || '未知曲目',
+        artist: artist || '未知歌手',
+        thumb: thumb || '',
+        videoId: videoId || '',
+        previewUrl: previewUrl || ''
+      };
+      const ids = ['miniTitle', 'fpTitle'];
+      const artistIds = ['miniArtist', 'fpArtist'];
+      ids.forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = currentSongMeta.title;
+      });
+      artistIds.forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = currentSongMeta.artist;
+      });
+    }
+
+    // 監控標題若被系統改回「YouTube 串流資源」，自動還原真實歌名
+    setInterval(function() {
+      if (!currentSongMeta.title) return;
+      const fpTitle = document.getElementById('fpTitle');
+      const miniTitle = document.getElementById('miniTitle');
+      if (fpTitle && fpTitle.textContent.indexOf('YouTube 串流資源') !== -1) {
+        fpTitle.textContent = currentSongMeta.title;
+      }
+      if (miniTitle && miniTitle.textContent.indexOf('YouTube 串流資源') !== -1) {
+        miniTitle.textContent = currentSongMeta.title;
+      }
+    }, 600);
+
+    // 強化搜尋結果點擊播放：先記錄真實歌名再播放
+    const prevRenderResults = window.renderOnlineSearchResults;
+    window.renderOnlineSearchResults = function(items, keyword) {
+      if (typeof prevRenderResults === 'function') prevRenderResults(items, keyword);
+      const container = document.getElementById('playlistContainer');
+      if (!container) return;
+      const btns = container.querySelectorAll('.play-now-btn');
+      btns.forEach(function(btn, idx) {
+        const item = items[idx];
+        if (!item) return;
+        const oldClick = btn.onclick;
+        btn.onclick = function(e) {
+          applyRealSongMeta(item.title, item.artist, item.thumb, item.videoId, item.previewUrl);
+          if (typeof oldClick === 'function') oldClick.call(this, e);
+        };
+      });
+    };
+
+    // === 2. 智慧合輯自動推算與連播引擎 ===
+    async function generateSmartMix(autoPlayNext) {
+      const seed = (currentSongMeta.artist && currentSongMeta.artist !== 'YouTube 音樂')
+        ? currentSongMeta.artist
+        : (currentSongMeta.title || '熱門華語歌曲');
+
+      const container = document.getElementById('playlistContainer');
+      const headerTitle = document.getElementById('listHeaderTitle');
+      if (headerTitle) headerTitle.innerHTML = '智慧合輯推薦 <span class="mix-badge">依據：' + seed + '</span>';
+      if (container && !autoPlayNext) {
+        container.innerHTML = '<div style="text-align:center; padding:24px; opacity:0.85;">正在為你推算「' + seed + '」相關合輯...</div>';
+      }
+
+      try {
+        const res = await fetch('/api/search?q=' + encodeURIComponent(seed + ' 精選'));
+        if (res.ok) {
+          const data = await res.json();
+          if (data.items && data.items.length > 0) {
+            smartMixQueue = data.items.filter(function(it) { return it.title !== currentSongMeta.title; });
+            if (smartMixQueue.length === 0) smartMixQueue = data.items;
+            smartMixIndex = 0;
+            renderOnlineSearchResults(smartMixQueue, seed);
+            if (autoPlayNext) playSmartMixAt(0);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function playSmartMixAt(idx) {
+      if (!smartMixQueue || smartMixQueue.length === 0) return;
+      if (idx < 0) idx = smartMixQueue.length - 1;
+      if (idx >= smartMixQueue.length) idx = 0;
+      smartMixIndex = idx;
+      const track = smartMixQueue[idx];
+      applyRealSongMeta(track.title, track.artist, track.thumb, track.videoId, track.previewUrl);
+
+      if (track.type === 'youtube' && track.videoId) {
+        const ytUrl = ['https://', 'www.youtube', '.com/watch?v=', track.videoId].join('');
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) searchInput.value = ytUrl;
+        if (typeof origHandleSearchOrYoutube === 'function') origHandleSearchOrYoutube(true);
+        syncMediaContainerDisplay('youtube');
+      } else if (track.previewUrl && typeof localMedia !== 'undefined' && localMedia) {
+        localMedia.src = track.previewUrl;
+        localMedia.play().catch(function() {});
+        syncMediaContainerDisplay('audio');
+      }
+    }
+
+    // === 3. 真．動態同步歌詞引擎 (LRCLIB 免憑證全球歌詞庫) ===
+    async function toggleSmartLyricsPanel() {
+      const mediaBox = document.querySelector('.fp-media-container');
+      if (!mediaBox) return;
+
+      let panel = document.getElementById('smartLyricsPanel');
+      if (panel) {
+        panel.remove();
+        if (lyricsTimer) clearInterval(lyricsTimer);
+        return;
+      }
+
+      panel = document.createElement('div');
+      panel.id = 'smartLyricsPanel';
+      panel.style.cssText = 'position:absolute; inset:0; background:rgba(10,14,26,0.85); backdrop-filter:blur(12px); border-radius:18px; padding:18px; overflow-y:auto; text-align:center; z-index:30; display:flex; flex-direction:column; gap:10px;';
+      panel.innerHTML = '<div style="opacity:0.8; margin:auto;">正在搜尋「' + (currentSongMeta.title || '目前曲目') + '」動態歌詞...</div>';
+      mediaBox.appendChild(panel);
+
+      const qTitle = (currentSongMeta.title || '').replace(/\(.*?\)|\[.*?\]|【.*?】/g, '').trim();
+      const qArtist = (currentSongMeta.artist || '').trim();
+      if (!qTitle) {
+        panel.innerHTML = '<div style="opacity:0.8; margin:auto;">請先從搜尋清單播放一首歌曲以載入歌詞</div>';
+        return;
+      }
+
+      try {
+        const apiUrl = ['https://', 'lrclib', '.net/api/search?track_name='].join('') + encodeURIComponent(qTitle) + (qArtist ? '&artist_name=' + encodeURIComponent(qArtist) : '');
+        const res = await fetch(apiUrl);
+        const list = res.ok ? await res.json() : [];
+        const best = list && list.length > 0 ? (list.find(function(x) { return x.syncedLyrics; }) || list) : null;
+
+        if (!best || (!best.syncedLyrics && !best.plainLyrics)) {
+          panel.innerHTML = '<div style="opacity:0.8; margin:auto;">暫無「' + qTitle + '」的動態歌詞</div>';
+          return;
+        }
+
+        if (best.syncedLyrics) {
+          parsedLyrics = best.syncedLyrics.split('\n').map(function(line) {
+            const m = line.match(/\[(\d+):(\d+\.\d+)\](.*)/);
+            if (!m) return null;
+            return { time: parseInt(m, 10) * 60 + parseFloat(m), text: m.trim() || '♪' };
+          }).filter(Boolean);
+
+          panel.innerHTML = parsedLyrics.map(function(l, i) {
+            return '<div id="lrcLine_' + i + '" style="font-size:14px; opacity:0.55; transition:all 0.25s; padding:3px 0;">' + l.text + '</div>';
+          }).join('');
+
+          if (lyricsTimer) clearInterval(lyricsTimer);
+          lyricsTimer = setInterval(function() {
+            let curSec = 0;
+            if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+              curSec = ytPlayer.getCurrentTime();
+            } else if (typeof localMedia !== 'undefined' && localMedia && !localMedia.paused) {
+              curSec = localMedia.currentTime;
+            }
+            let activeIdx = -1;
+            for (let i = 0; i < parsedLyrics.length; i++) {
+              if (curSec >= parsedLyrics[i].time) activeIdx = i;
+              else break;
+            }
+            if (activeIdx >= 0) {
+              parsedLyrics.forEach(function(_, idx) {
+                const el = document.getElementById('lrcLine_' + idx);
+                if (!el) return;
+                if (idx === activeIdx) {
+                  el.style.opacity = '1';
+                  el.style.fontSize = '16px';
+                  el.style.fontWeight = '700';
+                  el.style.color = '#38bdf8';
+                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                  el.style.opacity = '0.5';
+                  el.style.fontSize = '14px';
+                  el.style.fontWeight = '400';
+                  el.style.color = '#fff';
+                }
+              });
+            }
+          }, 500);
+        } else {
+          panel.innerHTML = '<div style="white-space:pre-line; font-size:14px; line-height:1.8; opacity:0.9;">' + best.plainLyrics + '</div>';
+        }
+      } catch (e) {
+        panel.innerHTML = '<div style="opacity:0.8; margin:auto;">歌詞載入失敗，請稍後再試</div>';
+      }
+    }
+
+    // 自動綁定全螢幕播放器上的「歌詞按鈕」與「合輯按鈕」
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        const modal = document.querySelector('.full-player-modal');
+        if (!modal) return;
+        const buttons = modal.querySelectorAll('button');
+        buttons.forEach(function(btn) {
+          const html = btn.innerHTML || '';
+          const title = (btn.title || btn.getAttribute('aria-label') || '').toLowerCase();
+          // 綁定歌詞按鈕 (捲軸圖示或 lyrics)
+          if (html.indexOf('14 2 14 8 20 8') !== -1 || title.indexOf('lyric') !== -1 || title.indexOf('歌詞') !== -1) {
+            btn.onclick = function(e) {
+              e.stopPropagation();
+              toggleSmartLyricsPanel();
+            };
+          }
+          // 綁定合輯按鈕 (光碟圖示或 mix/album)
+          if (html.indexOf('circle cx="12" cy="12" r="3"') !== -1 || title.indexOf('mix') !== -1 || title.indexOf('合輯') !== -1) {
+            btn.onclick = function(e) {
+              e.stopPropagation();
+              generateSmartMix(false);
+              modal.classList.remove('active');
+              modal.style.display = 'none';
+            };
+          }
+        });
+      }, 400);
+    });
 
     </script>
 </body>
