@@ -2925,7 +2925,7 @@
 
         // 抓出 YouTube 11碼 ID
         const match = text.match(/YouTube 串流資源 \(([a-zA-Z0-9_-]{11})\)/) || html.match(/([a-zA-Z0-9_-]{11})/);
-        const vid = (match && match[1]) ? match[1] : '';
+        const vid = (match && match.length > 1) ? match.pop() : '';
 
         // 如果有 YouTube ID，用 oEmbed 抓真實歌名與作者
         if (vid && text.indexOf('YouTube 串流資源') !== -1) {
@@ -2958,7 +2958,7 @@
 
         // 產生唯一識別碼，自動隱藏重複出現的第 2 筆以上項目
         const titleEl = row.querySelector('div div') || row;
-        const cleanTitle = (titleEl.innerText || '').split('\n')[0].trim();
+        const cleanTitle = (titleEl.innerText || '').split('\n').shift().trim();
         const dedupKey = vid ? ('yt_' + vid) : ('title_' + cleanTitle);
 
         if (cleanTitle && cleanTitle !== '播放' && dedupKey.length > 6) {
