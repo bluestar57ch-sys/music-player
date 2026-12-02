@@ -1111,17 +1111,24 @@
       transform: translate(-50%, 50%);
       pointer-events: none;
     }
-    /* === 解除上一首/下一首按鈕點擊後黏住紫色焦點狀態 === */
+        /* === 維持全透明玻璃，僅點擊瞬間亮紫圈 0.5 秒後自動恢復 === */
+    .full-player-modal button,
+    .full-player-modal button:hover,
     .full-player-modal button:focus,
-    .full-player-modal button:hover {
-      outline: none !important;
-      background: rgba(255, 255, 255, 0.14) !important;
-      box-shadow: none !important;
-    }
+    .full-player-modal button:focus-visible,
     .full-player-modal button:active {
-      background: rgba(139, 92, 246, 0.5) !important;
-      transform: scale(0.94);
+      outline: none !important;
+      background: rgba(255, 255, 255, 0.08) !important;
+      border-color: rgba(255, 255, 255, 0.22) !important;
+      box-shadow: none !important;
+      transition: all 0.18s ease !important;
     }
+    .full-player-modal button.btn-tap-purple {
+      background: rgba(139, 92, 246, 0.45) !important;
+      border-color: #a855f7 !important;
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.75) !important;
+    }
+
 
     </style>
 </head>
@@ -4544,13 +4551,18 @@
 
     setInterval(syncRealTitleFromYtPlayer, 700);
 
-    // 點完上一首/下一首或任何控制鈕後，立刻 blur() 取消焦點讓它變回玻璃
+        // === 點擊全螢幕按鈕時亮紫圈 0.5 秒，時間到立刻恢復全透明玻璃 ===
     document.addEventListener('click', function(e) {
       var btn = e.target.closest('.full-player-modal button');
-      if (btn) {
-        setTimeout(function() { btn.blur(); }, 120);
-      }
+      if (!btn) return;
+      btn.blur();
+      btn.classList.add('btn-tap-purple');
+      setTimeout(function() {
+        btn.classList.remove('btn-tap-purple');
+        btn.blur();
+      }, 500);
     }, true);
+
 
 
     </script>
