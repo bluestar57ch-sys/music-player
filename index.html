@@ -4860,8 +4860,9 @@
           if (res.ok) {
             var data = await res.json();
             var items = (data && data.items) ? data.items : new Array();
-            var found = items.find(function(it) { return it.videoId === vid; }) || items.shift();
+            var found = items.find(function(it) { return it.videoId === vid; });
             if (found && found.title) {
+
               var cleanArtist = (found.artist || 'YouTube 音樂').replace(/\s*-\s*Topic$/i, '').replace(/\s*-\s*主題$/i, '');
               cache[vid] = { title: found.title, artist: cleanArtist };
               LP_STORE.set('lp_vid_title_cache', cache);
