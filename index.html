@@ -1171,6 +1171,18 @@
       transform: translate(-50%, -150%);
       display: none;
     }
+    // === 徹底隱藏舊版等化器 <select> 下拉選單 ===
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var drawer = document.querySelector('.settings-drawer, #settingsDrawer');
+        if (!drawer) return;
+        drawer.querySelectorAll('select').forEach(function(sel) {
+          if ((sel.innerHTML || '').indexOf('Bass Boost') !== -1 || (sel.innerHTML || '').indexOf('Normal') !== -1) {
+            sel.style.display = 'none';
+          }
+        });
+      }, 1150);
+    });
 
 
 
