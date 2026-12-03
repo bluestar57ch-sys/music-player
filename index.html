@@ -4589,7 +4589,7 @@
           var realTitle = vData.title;
           var realArtist = (vData.author || 'YouTube 音樂').replace(/\s*-\s*Topic$/i, '').replace(/\s*-\s*主題$/i, '');
           if (vid) {
-            var cache = LP_STORE.get('lp_vid_title_cache', {});
+            var cache = LP_STORE.get('lp_vid_title_cache_v2', {});
             cache[vid] = { title: realTitle, artist: realArtist };
             LP_STORE.set('lp_vid_title_cache', cache);
           }
@@ -4835,7 +4835,7 @@
     async function resolveAllRemainingYtTitles() {
       var container = document.getElementById('playlistContainer');
       if (!container) return;
-      var cache = LP_STORE.get('lp_vid_title_cache', {});
+      var cache = LP_STORE.get('lp_vid_title_cache_v2', {});
 
       var rows = Array.from(container.children);
       for (var i = 0; i < rows.length; i++) {
@@ -4865,7 +4865,7 @@
 
               var cleanArtist = (found.artist || 'YouTube 音樂').replace(/\s*-\s*Topic$/i, '').replace(/\s*-\s*主題$/i, '');
               cache[vid] = { title: found.title, artist: cleanArtist };
-              LP_STORE.set('lp_vid_title_cache', cache);
+              LP_STORE.set('lp_vid_title_cache_v2', cache);
               applyTitleToRow(row, vid, found.title, cleanArtist);
             }
           }
