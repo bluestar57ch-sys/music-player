@@ -1189,6 +1189,21 @@
     #eqPresetSelect {
       display: none !important;
     }
+    // === 徹底移除自製的舊版等化器下拉選單 ===
+    setInterval(function() {
+      var drawer = document.querySelector('.settings-drawer, #settingsDrawer');
+      if (!drawer) return;
+      drawer.querySelectorAll('div, button, span').forEach(function(el) {
+        if (el.children.length === 0 && (el.textContent || '').trim() === '預設 (Normal)') {
+          var box = el.closest('.custom-select, .select-box, .dropdown') || el.parentElement;
+          if (box && box !== drawer) {
+            box.remove();
+          } else {
+            el.remove();
+          }
+        }
+      });
+    }, 600);
 
 
 
