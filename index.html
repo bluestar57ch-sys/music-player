@@ -4748,6 +4748,44 @@
         trackEl.addEventListener('pointercancel', finishSeek, true);
       }, 1150);
     });
+    // === 模組 R：隱藏舊版下拉等化器，並將新版 9 段等化器移至最上方 ===
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var drawer = document.querySelector('.settings-drawer, #settingsDrawer');
+        var newEq = document.getElementById('samEqContainer');
+        if (!drawer || !newEq) return;
+
+        // 1. 找出舊版「等化器 (Equalizer - 本地音訊)」標題與下拉選單
+        var oldLabel = null;
+        drawer.querySelectorAll('div, label, span, p, h3, h4').forEach(function(el) {
+          if (el.children.length === 0 && (el.textContent || '').indexOf('Equalizer - 本地音訊') !== -1) {
+            oldLabel = el;
+          }
+        });
+
+        if (oldLabel) {
+          var targetAnchor = oldLabel.parentElement || oldLabel;
+          // 若標籤與下拉選單分別是獨立兄弟元素，則一併隱藏舊標籤與舊 select
+          var oldSelect = drawer.querySelector('select');
+          if (oldSelect && oldSelect.closest('div') && oldSelect.closest('div') !== drawer) {
+            oldSelect.closest('div').style.display = 'none';
+          } else if (oldSelect) {
+            oldSelect.style.display = 'none';
+          }
+          oldLabel.style.display = 'none';
+
+          // 2. 將新版 9 段等化器直接移到舊等化器原本的位置（在「還原上一步 / 關閉設定」上方）
+          newEq.style.marginTop = '4px';
+          newEq.style.borderTop = 'none';
+          newEq.style.paddingTop = '0';
+          if (targetAnchor && targetAnchor.parentElement === drawer) {
+            drawer.insertBefore(newEq, targetAnchor);
+          } else {
+            drawer.insertBefore(newEq, oldLabel);
+          }
+        }
+      }, 1050);
+    });
 
 
 
