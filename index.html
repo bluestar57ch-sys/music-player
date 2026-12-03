@@ -4829,6 +4829,62 @@
         }
       }, 1100);
     });
+    // === 模組 S：自動透過 /api/search 為清單內所有舊代號補齊真實歌名與歌手 ===
+    var lpFetchingVids = {};
+
+    async function resolveAllRemainingYtTitles() {
+      var container = document.getElementById('playlistContainer');
+      if (!container) return;
+      var cache = LP_STORE.get('lp_vid_title_cache', {});
+
+      var rows = Array.from(container.children);
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (row.querySelector('.play-now-btn')) continue;
+
+        var txt = row.innerText || '';
+        var match = txt.match(/YouTube 串流資源 \(([a-zA-Z0-9_-]{11})\)/);
+        if (!match || match.length < 2) continue;
+        var vid = match.pop();
+
+        if (cache[vid] && cache[vid].title) {
+          applyTitleToRow(row, vid, cache[vid].title, cache[vid].artist);
+          continue;
+        }
+
+        if (lpFetchingVids[vid]) continue;
+        lpFetchingVids[vid] = true;
+
+        try {
+          var res = await fetch('/api/search?q=' + encodeURIComponent(vid));
+          if (res.ok) {
+            var data = await res.json();
+            var items = (data && data.items) ? data.items : new Array();
+            var found = items.find(function(it) { return it.videoId === vid; }) || items.shift();
+            if (found && found.title) {
+              var cleanArtist = (found.artist || 'YouTube 音樂').replace(/\s*-\s*Topic$/i, '').replace(/\s*-\s*主題$/i, '');
+              cache[vid] = { title: found.title, artist: cleanArtist };
+              LP_STORE.set('lp_vid_title_cache', cache);
+              applyTitleToRow(row, vid, found.title, cleanArtist);
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    function applyTitleToRow(row, vid, realTitle, realArtist) {
+      var walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null, false);
+      var node;
+      while ((node = walker.nextNode())) {
+        if (node.nodeValue.indexOf('YouTube 串流資源 (' + vid + ')') !== -1) {
+          node.nodeValue = realTitle;
+        } else if (node.nodeValue.trim() === 'YouTube 線上資源') {
+          node.nodeValue = realArtist;
+        }
+      }
+    }
+
+    setInterval(resolveAllRemainingYtTitles, 1500);
 
 
 
