@@ -1136,8 +1136,8 @@
       border-color: #a855f7 !important;
       box-shadow: 0 0 14px rgba(168, 85, 247, 0.75) !important;
     }
-    /* === 進度條漸層流動氣氛燈 + 拖曳秒數預覽氣泡 === */
-    @keyframes lpFlowAmbient {
+    /* === 七彩流動漸層氣氛燈 + 拖曳秒數預覽氣泡 === */
+    @keyframes lpRainbowFlow {
       0% { background-position: 0% 50%; }
       50% { background-position: 100% 50%; }
       100% { background-position: 0% 50%; }
@@ -1147,30 +1147,31 @@
       touch-action: none !important;
       cursor: pointer !important;
       overflow: visible !important;
-      box-shadow: 0 0 14px rgba(139, 92, 246, 0.35), 0 0 26px rgba(56, 189, 248, 0.2) !important;
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.4), 0 0 26px rgba(56, 189, 248, 0.25) !important;
     }
     .lp-ambient-fill {
-      background: linear-gradient(90deg, #6366f1, #a855f7, #ec4899, #38bdf8, #8b5cf6) !important;
-      background-size: 250% 250% !important;
-      animation: lpFlowAmbient 4s ease infinite !important;
-      box-shadow: 0 0 12px rgba(168, 85, 247, 0.85), 0 0 22px rgba(56, 189, 248, 0.55) !important;
+      background: linear-gradient(90deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30) !important;
+      background-size: 300% 300% !important;
+      animation: lpRainbowFlow 3.5s linear infinite !important;
+      box-shadow: 0 0 12px rgba(255, 149, 0, 0.7), 0 0 22px rgba(175, 82, 222, 0.65) !important;
     }
     #lpSeekTooltip {
       position: fixed;
       padding: 4px 10px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(168, 85, 247, 0.7);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.35);
       color: #fff;
       font-size: 12px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
-      box-shadow: 0 4px 14px rgba(139, 92, 246, 0.6);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
       pointer-events: none;
       z-index: 10099;
-      transform: translate(-50%, -145%);
+      transform: translate(-50%, -150%);
       display: none;
     }
+
 
 
     </style>
@@ -4646,27 +4647,45 @@
         btn.blur();
       }, 500);
     }, true);
-    // === 模組 Q：自製發光進度條 手指/滑鼠絲滑拖曳 + 流動氣氛燈綁定 ===
+    // === 模組 Q（精準反推定位版）：七彩流動漸層 + 手指/滑鼠絲滑拖曳 ===
     window.addEventListener('DOMContentLoaded', function() {
       setTimeout(function() {
         var modal = document.querySelector('.full-player-modal, #fullPlayerModal, .full-player');
         if (!modal) return;
 
-        // 精準找出時間數字（1:23 / 3:07）正上方的那條進度條容器
-        var timeEl = document.getElementById('fpCurrentTime') || document.getElementById('currentTime');
-        var trackEl = document.getElementById('progressContainer') || document.getElementById('progressBar') || modal.querySelector('.progress-container, .progress-bar-wrap, .progress-wrap');
-        if (!trackEl && timeEl && timeEl.parentElement && timeEl.parentElement.previousElementSibling) {
-          trackEl = timeEl.parentElement.previousElementSibling;
+        // 1. 找出全螢幕內顯示「分:秒」（如 3:42）的時間文字，往上一層就是進度條軌道
+        var curTimeEl = null;
+        modal.querySelectorAll('span, div').forEach(function(el) {
+          if (!curTimeEl && el.children.length === 0 && /^\d{1,2}:\d{2}$/.test((el.textContent || '').trim())) {
+            curTimeEl = el;
+          }
+        });
+        if (!curTimeEl || !curTimeEl.parentElement) return;
+
+        var timeRow = curTimeEl.parentElement;
+        var trackEl = timeRow.previousElementSibling;
+        // 若進度條與時間包在同一個外框內，取第一個子元素
+        if (!trackEl && timeRow.parentElement && timeRow.parentElement.children.length >= 2) {
+          trackEl = timeRow.parentElement.children[0];
         }
-        if (!trackEl) return;
+        if (!trackEl || trackEl === timeRow) return;
 
-        // 加上漸層流動氣氛燈樣式
+        // 2. 套上七彩流動漸層氣氛燈（找出寬度有百分比變化的內層光條）
         trackEl.classList.add('lp-ambient-track');
-        var fillEl = trackEl.querySelector('#progressFill, .progress-fill, .progress-bar-fill, div');
+        var fillEl = null;
+        var thumbEl = null;
+        trackEl.querySelectorAll('div, span').forEach(function(child) {
+          var st = child.getAttribute('style') || '';
+          if (!fillEl && (st.indexOf('width') !== -1 || child.offsetHeight <= 10)) {
+            fillEl = child;
+          }
+          if (child.offsetWidth >= 10 && child.offsetWidth <= 24 && child.offsetHeight >= 10 && child.offsetHeight <= 24) {
+            thumbEl = child;
+          }
+        });
         if (fillEl) fillEl.classList.add('lp-ambient-fill');
-        var thumbEl = trackEl.querySelector('#progressThumb, .progress-thumb, .thumb');
 
-        // 建立手指上方懸浮秒數氣泡
+        // 3. 建立拖曳秒數氣泡並綁定 pointerdown / pointermove / pointerup
         var tip = document.getElementById('lpSeekTooltip');
         if (!tip) {
           tip = document.createElement('div');
@@ -4677,24 +4696,24 @@
         var dragging = false;
         var latestRatio = 0;
 
-        function getRatioFromEvent(e) {
+        function getRatio(e) {
           var rect = trackEl.getBoundingClientRect();
           if (!rect.width) return 0;
           return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         }
 
-        function previewDragUI(ratio, clientX) {
+        function updateDragPreview(ratio, clientX) {
           latestRatio = ratio;
           var pct = (ratio * 100).toFixed(2) + '%';
           if (fillEl) fillEl.style.width = pct;
           if (thumbEl) thumbEl.style.left = pct;
 
           var dur = (typeof getActiveTotalDuration === 'function') ? getActiveTotalDuration() : 0;
-          var secText = (typeof formatSecToTime === 'function' && dur > 0) ? formatSecToTime(ratio * dur) : Math.round(ratio * 100) + '%';
-          if (timeEl && dur > 0) timeEl.textContent = secText;
+          var secStr = (typeof formatSecToTime === 'function' && dur > 0) ? formatSecToTime(ratio * dur) : Math.round(ratio * 100) + '%';
+          if (curTimeEl && dur > 0) curTimeEl.textContent = secStr;
 
           var rect = trackEl.getBoundingClientRect();
-          tip.textContent = secText;
+          tip.textContent = secStr;
           tip.style.left = Math.max(rect.left, Math.min(rect.right, clientX)) + 'px';
           tip.style.top = rect.top + 'px';
           tip.style.display = 'block';
@@ -4705,30 +4724,31 @@
           dragging = true;
           lpIsDraggingProgress = true;
           trackEl.setPointerCapture(e.pointerId);
-          previewDragUI(getRatioFromEvent(e), e.clientX);
+          updateDragPreview(getRatio(e), e.clientX);
         }, true);
 
         trackEl.addEventListener('pointermove', function(e) {
           if (!dragging) return;
           e.stopPropagation();
-          previewDragUI(getRatioFromEvent(e), e.clientX);
+          updateDragPreview(getRatio(e), e.clientX);
         }, true);
 
-        function endTrackDrag(e) {
+        function finishSeek(e) {
           if (!dragging) return;
           dragging = false;
           tip.style.display = 'none';
-          var r = (e && typeof e.clientX === 'number') ? getRatioFromEvent(e) : latestRatio;
+          var r = (e && typeof e.clientX === 'number') ? getRatio(e) : latestRatio;
           if (typeof seekActiveMediaToRatio === 'function') {
             seekActiveMediaToRatio(r);
           }
           setTimeout(function() { lpIsDraggingProgress = false; }, 250);
         }
 
-        trackEl.addEventListener('pointerup', endTrackDrag, true);
-        trackEl.addEventListener('pointercancel', endTrackDrag, true);
+        trackEl.addEventListener('pointerup', finishSeek, true);
+        trackEl.addEventListener('pointercancel', finishSeek, true);
       }, 1150);
     });
+
 
 
 
