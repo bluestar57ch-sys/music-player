@@ -1128,6 +1128,14 @@
       border-color: #a855f7 !important;
       box-shadow: 0 0 14px rgba(168, 85, 247, 0.75) !important;
     }
+    /* === 隨機播放 & 循環播放開啟時保持常亮 === */
+    .full-player-modal button.toggle-lit,
+    .full-player-modal button.toggle-lit:hover,
+    .full-player-modal button.toggle-lit:focus {
+      background: rgba(139, 92, 246, 0.48) !important;
+      border-color: #a855f7 !important;
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.75) !important;
+    }
 
 
     </style>
@@ -4551,17 +4559,59 @@
 
     setInterval(syncRealTitleFromYtPlayer, 700);
 
-        // === 點擊全螢幕按鈕時亮紫圈 0.5 秒，時間到立刻恢復全透明玻璃 ===
+    // === 區分「常亮開關（隨機/循環）」與「點擊亮 0.5 秒按鈕（上下首等）」 ===
+    function isShuffleOrRepeatBtn(btn) {
+      if (!btn) return false;
+      var html = btn.innerHTML || '';
+      var t = (btn.title || btn.getAttribute('aria-label') || '').toLowerCase();
+      return (
+        html.indexOf('16 3 21 3 21 8') !== -1 ||
+        html.indexOf('17 1 21 5 17 9') !== -1 ||
+        t.indexOf('shuffle') !== -1 || t.indexOf('隨機') !== -1 ||
+        t.indexOf('repeat') !== -1 || t.indexOf('循環') !== -1
+      );
+    }
+
+    // 覆寫狀態更新：隨機(開) & 循環(單曲/清單) 皆加上 toggle-lit 常亮，關閉時移除
+    updateShuffleRepeatUI = function(shufBtn, repBtn) {
+      if (shufBtn) {
+        shufBtn.classList.toggle('toggle-lit', !!lpShuffleOn);
+        shufBtn.title = lpShuffleOn ? '隨機播放：開啟' : '隨機播放：關閉';
+      }
+      if (repBtn) {
+        var isOn = lpRepeatMode > 0; // 1(單曲循環) 與 2(清單循環) 皆常亮，0(關閉) 熄滅
+        repBtn.classList.toggle('toggle-lit', isOn);
+        repBtn.style.position = 'relative';
+        var badge = repBtn.querySelector('.rep-one-badge');
+        if (lpRepeatMode === 1) {
+          if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'rep-one-badge';
+            badge.textContent = '1';
+            badge.style.cssText = 'position:absolute;top:-3px;right:-3px;width:15px;height:15px;border-radius:50%;background:#a855f7;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;';
+            repBtn.appendChild(badge);
+          }
+          repBtn.title = '循環模式：單曲循環';
+        } else {
+          if (badge) badge.remove();
+          repBtn.title = lpRepeatMode === 2 ? '循環模式：播放清單循環' : '循環模式：關閉';
+        }
+      }
+    };
+
+    // 一般按鈕（如上一首/下一首）點擊亮紫圈 0.5 秒後恢復全透明；隨機/循環由常亮開關控制
     document.addEventListener('click', function(e) {
       var btn = e.target.closest('.full-player-modal button');
       if (!btn) return;
       btn.blur();
+      if (isShuffleOrRepeatBtn(btn)) return;
       btn.classList.add('btn-tap-purple');
       setTimeout(function() {
         btn.classList.remove('btn-tap-purple');
         btn.blur();
       }, 500);
     }, true);
+
 
 
 
