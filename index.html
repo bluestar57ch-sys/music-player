@@ -4915,6 +4915,62 @@
         maintainPlaylistCleanAndLabeled();
       }
     })();
+    // === 模組 U：同步改寫網頁記憶體歌單與瀏覽器儲存空間，100% 永久記住歌名 ===
+    setInterval(function() {
+      var vid = '';
+      var realTitle = '';
+      var realArtist = '';
+
+      // 1. 從目前播放資訊或影片播放器取得影片編號與真實歌名
+      if (typeof currentSongMeta !== 'undefined' && currentSongMeta) {
+        vid = currentSongMeta.videoId || '';
+        if (currentSongMeta.title && currentSongMeta.title.indexOf('YouTube 串流資源') === -1) {
+          realTitle = currentSongMeta.title;
+          realArtist = currentSongMeta.artist || '';
+        }
+      }
+      if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getVideoData === 'function') {
+        var d = ytPlayer.getVideoData();
+        if (d && d.video_id) vid = d.video_id;
+        if (d && d.title && d.title.indexOf('YouTube') === -1) {
+          realTitle = d.title;
+          realArtist = (d.author || '').replace(/\s*-\s*Topic$/i, '').replace(/\s*-\s*主題$/i, '');
+        }
+      }
+
+      if (!vid || !realTitle) return;
+
+      // 2. 同步改寫網頁記憶體裡的歌單陣列（避免被舊記憶體蓋回去）
+      var memLists = new Array();
+      try { if (typeof tracks !== 'undefined' && Array.isArray(tracks)) memLists.push(tracks); } catch (e) {}
+      try { if (typeof playlist !== 'undefined' && Array.isArray(playlist)) memLists.push(playlist); } catch (e) {}
+
+      memLists.forEach(function(arr) {
+        arr.forEach(function(item) {
+          if (!item) return;
+          var isMatch = (item.videoId === vid) || (item.title && item.title.indexOf(vid) !== -1);
+          if (isMatch && item.title !== realTitle) {
+            item.title = realTitle;
+            if (realArtist) item.artist = realArtist;
+          }
+        });
+      });
+
+      // 3. 同步永久寫入瀏覽器儲存空間
+      try {
+        for (var k = 0; k < localStorage.length; k++) {
+          var key = localStorage.key(k);
+          var raw = localStorage.getItem(key) || '';
+          if (raw.indexOf('YouTube 串流資源 (' + vid + ')') !== -1) {
+            var nextRaw = raw.split('YouTube 串流資源 (' + vid + ')').join(realTitle);
+            if (realArtist) {
+              nextRaw = nextRaw.split('"YouTube 線上資源"').join(JSON.stringify(realArtist));
+            }
+            localStorage.setItem(key, nextRaw);
+          }
+        }
+      } catch (e) {}
+    }, 1000);
 
 
 
