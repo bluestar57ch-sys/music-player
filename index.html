@@ -4811,6 +4811,24 @@
         }
       }, 1050);
     });
+    // === 將新版 9 段等化器固定放在「還原上一步 / 關閉設定」按鈕上方 ===
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        var drawer = document.querySelector('.settings-drawer, #settingsDrawer');
+        var newEq = document.getElementById('samEqContainer');
+        if (!drawer || !newEq) return;
+
+        var undoBtn = drawer.querySelector('button[onclick*="undoState"]');
+        var btnRow = undoBtn ? undoBtn.parentElement : null;
+        newEq.style.marginTop = '4px';
+        newEq.style.borderTop = 'none';
+        newEq.style.paddingTop = '0';
+
+        if (btnRow && btnRow.parentElement === drawer) {
+          drawer.insertBefore(newEq, btnRow);
+        }
+      }, 1100);
+    });
 
 
 
