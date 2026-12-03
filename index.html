@@ -4886,6 +4886,35 @@
     }
 
     setInterval(resolveAllRemainingYtTitles, 1500);
+    // === 啟動瞬間永久清理 localStorage 重複歌曲，消除重新整理前 1 秒閃現 ===
+    (function purgeDuplicateTracksInStorage() {
+      try {
+        for (var k = 0; k < localStorage.length; k++) {
+          var key = localStorage.key(k);
+          var raw = localStorage.getItem(key);
+          if (!raw || raw.charAt(0) !== '[') continue;
+          var arr = JSON.parse(raw);
+          if (!Array.isArray(arr) || arr.length === 0) continue;
+
+          var seen = {};
+          var cleaned = arr.filter(function(item) {
+            if (!item || typeof item !== 'object') return false;
+            var idKey = item.videoId || item.url || item.src || item.title;
+            if (!idKey) return true;
+            if (seen[idKey]) return false;
+            seen[idKey] = true;
+            return true;
+          });
+
+          if (cleaned.length !== arr.length) {
+            localStorage.setItem(key, JSON.stringify(cleaned));
+          }
+        }
+      } catch (e) {}
+      if (typeof maintainPlaylistCleanAndLabeled === 'function') {
+        maintainPlaylistCleanAndLabeled();
+      }
+    })();
 
 
 
