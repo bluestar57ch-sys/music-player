@@ -4971,6 +4971,22 @@
         }
       } catch (e) {}
     }, 1000);
+    // === 模組 V：停止誤刪列表項目，確保點播與按「全部」時所有歌曲完整顯示 ===
+    window.maintainPlaylistCleanAndLabeled = function() {};
+
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(function() {
+        document.querySelectorAll('button, .capsule-pill').forEach(function(btn) {
+          if ((btn.textContent || '').trim() === '全部') {
+            btn.addEventListener('click', function() {
+              if (typeof renderPlaylist === 'function') {
+                renderPlaylist();
+              }
+            }, false);
+          }
+        });
+      }, 1200);
+    });
 
 
 
