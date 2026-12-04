@@ -5026,6 +5026,32 @@
         }
       });
     }, 800);
+    // === 延遲 1.5 秒再清一次重複歌名，永久消除重新整理前 0.5 秒閃現 ===
+    setTimeout(function() {
+      try {
+        for (var k = 0; k < localStorage.length; k++) {
+          var key = localStorage.key(k);
+          var raw = localStorage.getItem(key);
+          if (!raw || raw.charAt(0) !== '[') continue;
+          var arr = JSON.parse(raw);
+          if (!Array.isArray(arr) || arr.length === 0) continue;
+
+          var seenTitle = {};
+          var cleaned = arr.filter(function(item) {
+            if (!item || typeof item !== 'object') return false;
+            var t = (item.title || '').trim();
+            if (!t) return true;
+            if (seenTitle[t]) return false;
+            seenTitle[t] = true;
+            return true;
+          });
+
+          if (cleaned.length !== arr.length) {
+            localStorage.setItem(key, JSON.stringify(cleaned));
+          }
+        }
+      } catch (e) {}
+    }, 1500);
 
 
 
